@@ -34,21 +34,22 @@ src/hub/keys.ts         KeyCombo doğrulamasının TS kopyası + COMMON_COMBOS (
 src/panel.ts            ?mode=desktop|dock algılama, /panel-config.json okuma
 src/device.ts           StudioHub'da görünen cihaz adı (expo-constants deviceName); döngüsel içe aktarmayı kırmak için ayrı dosya
 src/deck/model.ts       DeckAction birleşimi (OBS türleri + pcKeys/pcText/pcLaunch/pcUrl/pcMedia/pcVolume/pcSlide), DeckButton/Page/Profile,
-                        OBS_NAMES (betikle ortak adlar), isPcAction
+                        OBS_NAMES (betikle ortak adlar), isPcAction, pageIcon (sekme simgesi), studioOnly (stüdyo dışında gizlenen tuş)
 src/deck/actions.ts     ACTION_GROUPS, ACTION_META, describeAction, actionIncomplete, etiket tabloları, ICONS
 src/deck/run.ts         runButton: ardışık OBS istekleri tek RequestBatch; "Bekle" → batch içindeyse OBS Sleep, değilse yerel bekleme;
                         pc* eyleminden önce birikmiş OBS istekleri gönderilir (sıra korunur); toPcAction; buttonState (tally/alt etiket)
 src/deck/store.ts       deste (AsyncStorage, 250 ms gecikmeli kayıt), geri alma (40 adım), applyRemote (geçmişe eklemez)
 src/deck/ops.ts         saf yardımcılar, validateProfile (dışarıdan gelen desteyi doğrular)
-src/deck/mixer.ts       mikser: fader eğrisi (posToDb/dbToPos, kübik), formatDb, mixerChannels (sesi olan kaynaklar, genel aygıtlar başta)
+src/deck/mixer.ts       mikser: fader eğrisi (posToDb/dbToPos, kübik), formatDb, mixerChannels (sesi olan kaynaklar, genel aygıtlar başta), channelTitle
+src/obs/health.ts       healthWarnings: durum ekranındaki sorun uyarıları (CPU, atlanan kare, ağdan düşen kare)
 src/deck/layout.ts      fitGrid: ızgara yerleşimi (dikeyde tuşlar en çok 1,4 kat uzar, yatayda kare ve daha çok sütun)
-src/deck/defaults.ts    varsayılan deste: Ana, Sahneler (otomatik), Ses efektleri (otomatik), Mikser, Slaytlar, Bilgisayar
+src/deck/defaults.ts    varsayılan deste (K-025): Ana (8 tuş), Sahneler (otomatik), Efektler (otomatik), Mikser, Bilgisayar; sayfa tuşu yok
 src/settings.ts         ayarlar AsyncStorage'da; OBS şifresi ve StudioHub anahtarı SecureStore'da (web'de AsyncStorage'a düşer)
 src/theme.ts            renk ve yazı anahtarları
 src/components/         ui.tsx (Keycap, Sheet, Btn, Chip, Field…), DeckGrid (+ bağlantı kapısı, sahne küçük resimleri), DeckButtonView, Mixer (MixerView, Meter, Fader),
                         LivePreview (PreviewSplit: program/önizleme görüntüsü, "Yayına al"), Chrome (TopBar,
                         StatusDisplay, PageTabs), ButtonEditor, ActionEditor (OBS ve PC formları), Sheets (Bağlantı, Ayarlar, Sayfa)
-test/                   mock-obs.ts (sahte obs-websocket v5; ölçer olayı, ekran görüntüsü, stüdyo modu geçişi), obs.test.ts (24), hub.test.ts (12, MockHub),
+test/                   mock-obs.ts (sahte obs-websocket v5; ölçer olayı, ekran görüntüsü, stüdyo modu geçişi), obs.test.ts (28), hub.test.ts (12, MockHub),
                         layout.test.ts (3), serve-mock.ts (elle deneme; dalgalanan sahte ses düzeyleri)
 ```
 

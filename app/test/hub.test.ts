@@ -231,8 +231,6 @@ describe('Bilgisayar eylemleri', () => {
     const p = defaultProfile();
     const pc = p.pages.find((pg) => pg.name === 'Bilgisayar');
     assert.ok(pc && pc.buttons.some((b) => b.actions[0]?.type === 'pcSlide'));
-    const slides = p.pages.find((pg) => pg.name === 'Slaytlar')!;
-    assert.ok(slides.buttons.some((b) => b.actions[0]?.type === 'media' && (b.actions[0] as any).input === 'Slayt gösterisi'));
     assert.ok(p.autoSfxPageId);
     assert.equal(validateProfile(JSON.parse(JSON.stringify(p))).autoSfxPageId, p.autoSfxPageId);
   });

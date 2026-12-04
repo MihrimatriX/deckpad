@@ -52,6 +52,8 @@ export interface DeckButton {
 export interface DeckPage {
   id: string;
   name: string;
+  /** Alt sekmedeki simge (Ionicons adı). Belirtilmezse sayfanın türünden çıkarılır (`pageIcon`). */
+  icon?: string;
   /** "mixer": tuş yerine OBS'teki ses kaynaklarının kaydırıcıları gösterilir (tuş listesi boş kalır). */
   kind?: 'mixer';
   /** Tuşların üstünde (yatayda yanında) OBS'in canlı yayın görüntüsü. Belirtilmezse yalnız "Sahneler" sayfasında açık. */
@@ -76,6 +78,24 @@ export const isPcAction = (a: DeckAction) => a.type.startsWith('pc');
 /** Sayfada canlı önizleme gösterilir mi: açıkça seçilmediyse OBS sahnelerini izleyen sayfada açık. */
 export const pageShowsPreview = (page: DeckPage, profile: Pick<DeckProfile, 'autoScenesPageId'>) =>
   page.kind !== 'mixer' && (page.preview ?? page.id === profile.autoScenesPageId);
+
+/** Alt sekmedeki simge: sayfada seçilmişse o, yoksa sayfanın türüne göre. */
+export function pageIcon(page: DeckPage, profile: Pick<DeckProfile, 'autoScenesPageId' | 'autoSfxPageId'>, index: number): string {
+  if (page.icon) return page.icon;
+  if (page.kind === 'mixer') return 'options';
+  if (page.id === profile.autoScenesPageId) return 'albums';
+  if (page.id === profile.autoSfxPageId) return 'musical-notes';
+  return index === 0 ? 'home' : 'grid';
+}
+
+/**
+ * Yalnız stüdyo modunda anlamı olan tuş ("Yayına al" gibi): stüdyo modu kapalıyken ızgarada gösterilmez.
+ * Bekleme dışındaki bütün eylemleri stüdyo geçişi olmalı; karışık tuşlar her zaman görünür.
+ */
+export function studioOnly(b: DeckButton): boolean {
+  const acts = b.actions.filter((a) => a.type !== 'delay');
+  return acts.length > 0 && acts.every((a) => a.type === 'studioTransition');
+}
 
 /** OBS kurulum betiğinin oluşturduğu adlar; DeckPad varsayılanları bunlarla eşleşir. */
 export const OBS_NAMES = {

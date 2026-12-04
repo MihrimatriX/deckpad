@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
-import { dbToPos, formatDb, mixerChannels, posToDb, type MixerChannel } from '../deck/mixer';
+import { channelTitle, dbToPos, formatDb, mixerChannels, posToDb, type MixerChannel } from '../deck/mixer';
 import { OBS_NAMES } from '../deck/model';
 import { obsClient } from '../obs/client';
 import { useObs } from '../obs/store';
@@ -95,6 +95,7 @@ function Empty({ icon, text }: { icon: string; text: string }) {
 
 const ChannelStrip = memo(function ChannelStrip({ channel }: { channel: MixerChannel }) {
   const { name } = channel;
+  const title = channelTitle(name);
   const { db, isMuted, kind } = useObs(
     useShallow((s) => ({
       db: s.volumes[name],
@@ -126,7 +127,7 @@ const ChannelStrip = memo(function ChannelStrip({ channel }: { channel: MixerCha
   return (
     <View style={[styles.strip, isMuted && styles.stripMuted]}>
       <View style={styles.stripHead}>
-        <Pressable onPress={toggleMute} accessibilityRole="button" accessibilityLabel={`${name} ${isMuted ? 'sesi aç' : 'sustur'}`} hitSlop={4}>
+        <Pressable onPress={toggleMute} accessibilityRole="button" accessibilityLabel={`${title} ${isMuted ? 'sesi aç' : 'sustur'}`} hitSlop={4}>
           {({ pressed }) => (
             <Keycap color={isMuted ? '#C0283A' : '#1B2D55'} pressed={pressed} radius={12} ring={isMuted ? navy.live : undefined} faceStyle={styles.muteFace}>
               <Ionicons name={icon as any} size={22} color="#fff" />
@@ -135,9 +136,9 @@ const ChannelStrip = memo(function ChannelStrip({ channel }: { channel: MixerCha
         </Pressable>
         <View style={styles.titleBox}>
           <Text style={styles.name} numberOfLines={1}>
-            {name}
+            {title}
           </Text>
-          <Text style={[styles.state, isMuted && { color: navy.live }]}>{isMuted ? 'Susturuldu' : kind === 'mic' ? 'Mikrofon' : kind === 'desktop' ? 'Masaüstü sesi' : 'Kaynak'}</Text>
+          {isMuted ? <Text style={[styles.state, { color: navy.live }]}>Susturuldu</Text> : null}
         </View>
         <Text style={[styles.db, isMuted && { color: navy.textMuted }]}>{formatDb(shownDb)}</Text>
       </View>
@@ -145,7 +146,7 @@ const ChannelStrip = memo(function ChannelStrip({ channel }: { channel: MixerCha
       <Fader
         pos={drag ?? dbToPos(db ?? -100)}
         muted={isMuted}
-        label={name}
+        label={title}
         onDrag={setDrag}
         onSend={(p) => obsClient.setInputVolumeDb(name, posToDb(p))}
         onEnd={() => setDrag(null)}
@@ -331,9 +332,9 @@ const styles = StyleSheet.create({
   stripHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   muteFace: { width: 52, height: 46, alignItems: 'center', justifyContent: 'center' },
   titleBox: { flex: 1, minWidth: 0 },
-  name: { color: navy.text, fontFamily: font.keyBold, fontSize: 17 },
+  name: { color: navy.text, fontFamily: font.keyBold, fontSize: 18 },
   state: { color: navy.textMuted, fontFamily: font.medium, fontSize: 12.5, marginTop: 1 },
-  db: { color: navy.text, fontFamily: font.display, fontSize: 18, fontVariant: ['tabular-nums'], minWidth: 78, textAlign: 'right' },
+  db: { color: navy.textMuted, fontFamily: font.medium, fontSize: 13, fontVariant: ['tabular-nums'], minWidth: 60, textAlign: 'right' },
   faderHit: { height: 48, justifyContent: 'center', marginHorizontal: 14 },
   meter: { marginHorizontal: 14, marginTop: 12, gap: 2 },
   meterBar: { height: 4, borderRadius: 2, backgroundColor: navy.well, overflow: 'hidden' },

@@ -208,7 +208,7 @@ function Main() {
         ) : page ? (
           // Düzenlerken önizleme gizlenir: sürükleme için yer kalsın, gereksiz görüntü istenmesin.
           <PreviewSplit show={!deckEditing && pageShowsPreview(page, profile)}>
-            <DeckGrid page={page} onEditButton={onEditButton} />
+            <DeckGrid page={page} onEditButton={onEditButton} top={!deckEditing && pageShowsPreview(page, profile)} />
           </PreviewSplit>
         ) : null}
       </View>

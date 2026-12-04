@@ -3,22 +3,27 @@ import { newId, OBS_NAMES, type DeckButton, type DeckPage, type DeckProfile } fr
 
 const btn = (b: Omit<DeckButton, 'id'>): DeckButton => ({ id: newId(), ...b });
 
+/**
+ * Varsayılan deste: beş sayfa, alt sekmeye kaydırmadan sığar. Sayfalar arası geçiş yalnız alt sekmeden yapılır;
+ * tuşlar yalnız iş yapar (sayfaya götüren tuş yok). Seyrek kullanılanlar (sanal kamera, OBS slayt gösterisi)
+ * tuş düzenleyicide durur, varsayılan desteyi kalabalıklaştırmaz.
+ */
 export function defaultProfile(): DeckProfile {
   const scenesId = newId();
   const sfxId = newId();
-  const slidesId = newId();
   const pcId = newId();
   const homeId = newId();
   const mixerId = newId();
 
+  // Ana sayfa: yayın sırasında en sık basılan sekiz tuş, iki sütunda büyük.
   const home: DeckPage = {
     id: homeId,
     name: 'Ana',
-    cols: 4,
+    icon: 'home',
+    cols: 2,
     rows: 4,
     buttons: [
       btn({ label: 'Kayıt', icon: 'radio-button-on', color: '#C0283A', actions: [{ type: 'record', mode: 'toggle' }] }),
-      btn({ label: 'Duraklat', icon: 'pause', color: '#B07A12', actions: [{ type: 'recordPause', mode: 'toggle' }] }),
       btn({
         label: 'Yayın',
         icon: 'radio',
@@ -26,22 +31,15 @@ export function defaultProfile(): DeckProfile {
         confirm: true,
         actions: [{ type: 'stream', mode: 'toggle' }],
       }),
-      btn({ label: 'İşaret', icon: 'bookmark', color: buttonColors[0], actions: [{ type: 'chapter' }] }),
       btn({ label: 'Mikrofon', icon: 'mic', color: buttonColors[0], actions: [{ type: 'mute', input: '$mic1', mode: 'toggle' }] }),
       btn({
-        label: 'Masaüstü',
+        label: 'Masaüstü sesi',
         icon: 'volume-high',
         color: buttonColors[0],
         actions: [{ type: 'mute', input: '$desktop1', mode: 'toggle' }],
       }),
-      btn({ label: 'Replay', icon: 'refresh-circle', color: buttonColors[0], actions: [{ type: 'replaySave' }] }),
-      btn({ label: 'Sanal kamera', icon: 'videocam', color: buttonColors[0], actions: [{ type: 'virtualCam', mode: 'toggle' }] }),
-      btn({ label: 'Studio', icon: 'tablet-landscape', color: '#1A3FA6', actions: [{ type: 'studioMode', mode: 'toggle' }] }),
-      btn({ label: 'Yayına al', icon: 'swap-horizontal', color: '#1A3FA6', actions: [{ type: 'studioTransition' }] }),
-      btn({ label: 'Sahneler', icon: 'albums', color: '#0F7891', actions: [{ type: 'page', pageId: scenesId }] }),
-      btn({ label: 'Ses efektleri', icon: 'musical-notes', color: '#6D3BE0', actions: [{ type: 'page', pageId: sfxId }] }),
-      btn({ label: 'Slaytlar', icon: 'images', color: '#0E8072', actions: [{ type: 'page', pageId: slidesId }] }),
-      btn({ label: 'Bilgisayar', icon: 'desktop', color: '#3A4660', actions: [{ type: 'page', pageId: pcId }] }),
+      btn({ label: 'Kaydı duraklat', icon: 'pause', color: '#B07A12', actions: [{ type: 'recordPause', mode: 'toggle' }] }),
+      btn({ label: 'İşaret koy', icon: 'bookmark', color: '#1A3FA6', actions: [{ type: 'chapter' }] }),
       btn({
         label: 'Bildirim',
         icon: 'notifications',
@@ -49,12 +47,9 @@ export function defaultProfile(): DeckProfile {
         showState: false,
         actions: [{ type: 'notify', text: 'Merhaba!', seconds: 5 }],
       }),
-      btn({ label: 'Mikser', icon: 'options', color: '#0F7891', showState: false, actions: [{ type: 'page', pageId: mixerId }] }),
+      btn({ label: 'Replay kaydet', icon: 'refresh-circle', color: '#0F7891', actions: [{ type: 'replaySave' }] }),
     ],
   };
-
-  const back = (): DeckButton =>
-    btn({ label: 'Ana sayfa', icon: 'home', color: '#3A4660', showState: false, actions: [{ type: 'page', pageId: homeId }] });
 
   return {
     version: 1,
@@ -63,58 +58,38 @@ export function defaultProfile(): DeckProfile {
     autoSfxPageId: sfxId,
     pages: [
       home,
-      // Bağlanınca OBS'teki sahnelerle otomatik dolar.
-      { id: scenesId, name: 'Sahneler', cols: 3, rows: 4, buttons: [back()] },
+      // Bağlanınca OBS'teki sahnelerle otomatik dolar. "Yayına al" üstteki canlı önizlemede durur.
       {
-        id: sfxId,
-        name: 'Ses efektleri',
+        id: scenesId,
+        name: 'Sahneler',
+        icon: 'albums',
         cols: 3,
         rows: 4,
-        buttons: [back()],
+        buttons: [btn({ label: 'Stüdyo modu', icon: 'tablet-landscape', color: '#3A4660', actions: [{ type: 'studioMode', mode: 'toggle' }] })],
       },
+      // OBS'teki "Ses Efektleri" sahnesinin kaynaklarıyla otomatik dolar.
+      { id: sfxId, name: 'Efektler', icon: 'musical-notes', cols: 3, rows: 4, buttons: [] },
       // OBS'teki ses kaynakları kaydırıcı olarak; tuş içermez.
-      { id: mixerId, name: 'Mikser', kind: 'mixer', cols: 3, rows: 4, buttons: [] },
+      { id: mixerId, name: 'Mikser', icon: 'options', kind: 'mixer', cols: 3, rows: 4, buttons: [] },
       {
-        id: slidesId,
-        name: 'Slaytlar',
-        cols: 2,
-        rows: 3,
-        buttons: [
-          back(),
-          btn({
-            label: 'Önceki',
-            icon: 'chevron-back',
-            color: '#0E8072',
-            actions: [{ type: 'media', input: OBS_NAMES.slideshow, mode: 'previous' }],
-          }),
-          btn({
-            label: 'Sonraki',
-            icon: 'chevron-forward',
-            color: '#0E8072',
-            actions: [{ type: 'media', input: OBS_NAMES.slideshow, mode: 'next' }],
-          }),
-          btn({ label: 'Slaytlara geç', icon: 'images', color: '#1A3FA6', actions: [{ type: 'scene', scene: 'Slaytlar' }] }),
-        ],
-      },
-      {
-        // StudioHub ile eşleşince çalışır: sunum, medya, ses ve kısayollar.
+        // StudioHub ile eşleşince çalışır: sunum, medya, ses ve kısayollar. Satırlar konuya göre: sunum, medya, ses, araçlar.
         id: pcId,
         name: 'Bilgisayar',
-        cols: 4,
-        rows: 3,
+        icon: 'desktop',
+        cols: 3,
+        rows: 4,
         buttons: [
-          back(),
           btn({ label: 'Önceki slayt', icon: 'chevron-back', color: '#0F7891', actions: [{ type: 'pcSlide', dir: 'previous' }] }),
-          btn({ label: 'Sonraki slayt', icon: 'chevron-forward', color: '#0F7891', actions: [{ type: 'pcSlide', dir: 'next' }] }),
           btn({ label: 'Sunumu başlat', icon: 'easel', color: '#1A3FA6', actions: [{ type: 'pcSlide', dir: 'start' }] }),
+          btn({ label: 'Sonraki slayt', icon: 'chevron-forward', color: '#0F7891', actions: [{ type: 'pcSlide', dir: 'next' }] }),
+          btn({ label: 'Siyah ekran', icon: 'moon', color: '#3A4660', actions: [{ type: 'pcSlide', dir: 'black' }] }),
           btn({ label: 'Oynat', icon: 'play', color: '#16834A', actions: [{ type: 'pcMedia', key: 'playPause' }] }),
           btn({ label: 'Sonraki parça', icon: 'play-skip-forward', color: '#16834A', actions: [{ type: 'pcMedia', key: 'next' }] }),
           btn({ label: 'Ses −', icon: 'volume-low', color: buttonColors[0], actions: [{ type: 'pcVolume', mode: 'down', value: 5 }] }),
-          btn({ label: 'Ses +', icon: 'volume-high', color: buttonColors[0], actions: [{ type: 'pcVolume', mode: 'up', value: 5 }] }),
           btn({ label: 'Sessiz', icon: 'volume-mute', color: '#C0283A', actions: [{ type: 'pcVolume', mode: 'toggleMute' }] }),
-          btn({ label: 'Siyah ekran', icon: 'moon', color: '#3A4660', actions: [{ type: 'pcSlide', dir: 'black' }] }),
+          btn({ label: 'Ses +', icon: 'volume-high', color: buttonColors[0], actions: [{ type: 'pcVolume', mode: 'up', value: 5 }] }),
           btn({ label: 'Ekran alıntısı', icon: 'cut', color: '#6D3BE0', actions: [{ type: 'pcKeys', keys: 'Win+Shift+S' }] }),
-          btn({ label: 'Masaüstü', icon: 'desktop', color: '#6D3BE0', actions: [{ type: 'pcKeys', keys: 'Win+D' }] }),
+          btn({ label: 'Masaüstünü göster', icon: 'desktop', color: '#6D3BE0', actions: [{ type: 'pcKeys', keys: 'Win+D' }] }),
         ],
       },
     ],
