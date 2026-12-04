@@ -2,9 +2,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AccessibilityInfo, Animated, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { pageIcon } from '../deck/model';
 import { addPage, useDeck } from '../deck/store';
 import { useHub } from '../hub/client';
+import { healthWarnings } from '../obs/health';
 import { useObs } from '../obs/store';
+import { useShallow } from 'zustand/react/shallow';
 import { useSettings } from '../settings';
 import { font, navy, space } from '../theme';
 import { Btn, IconBtn, Keycap } from './ui';
@@ -56,16 +59,20 @@ export function TopBar({
   );
 }
 
-/** Gövdeye gömülü koyu cam ekran: bağlantı ışığı, yayındaki sahne, kayıt ve yayın sayaçları, OBS ölçümleri. */
+/**
+ * Gövdeye gömülü koyu cam ekran. Sade: bağlantı ışığı, yayındaki sahne, sürüyorsa kayıt ve yayın süresi.
+ * CPU, FPS gibi ölçümler yalnız bir sorun olduğunda uyarı olarak çıkar (ayrıntı Bağlantı sayfasında);
+ * "Ölçümleri hep göster" ayarı açıksa hep görünür.
+ */
 function StatusDisplay({ onPress }: { onPress: () => void }) {
   const status = useObs((s) => s.status);
-  const version = useObs((s) => s.obsVersion);
   const error = useObs((s) => s.error);
   const record = useObs((s) => s.record);
   const stream = useObs((s) => s.stream);
   const stats = useObs((s) => s.stats);
   const scene = useObs((s) => s.programScene);
-  const showStats = useSettings((s) => s.showStats);
+  const warnings = useObs(useShallow((s) => (s.status === 'connected' ? healthWarnings(s) : [])));
+  const statsAlways = useSettings((s) => s.statsAlways);
   const hub = useHub((h) => h.status);
   const win = useWindowDimensions();
   // Dar ve dikey ekranda (telefon) her şey tek şeride sığmaz; ekran iki satıra çıkar, hiçbir bilgi kaydırmaya gizlenmez.
@@ -75,22 +82,18 @@ function StatusDisplay({ onPress }: { onPress: () => void }) {
 
   const led = connected ? navy.success : status === 'error' ? navy.live : status === 'connecting' ? navy.warning : navy.textMuted;
   const title = connected
-    ? `OBS${version ? ` ${version.split('.').slice(0, 2).join('.')}` : ''}`
+    ? 'OBS'
     : status === 'connecting'
       ? 'Bağlanıyor'
       : status === 'error'
         ? error ?? 'Bağlanamadı'
         : "OBS'e bağlan";
-  const dropped = stats ? stats.renderSkipped + stats.outputSkipped + (stream.dropped ?? 0) : 0;
-  // Tek şeritte kayıt veya yayın sürerken yer açmak için yalnızca "OBS" yazılır.
-  const busy = connected && (record.active || stream.active);
-  const shownTitle = busy && !tall ? 'OBS' : title;
 
   const head = (
     <View style={[styles.segment, tall && styles.segmentGrow]} key="head">
       <Led color={led} />
       <Text style={[styles.dispTitle, !connected && { color: status === 'idle' ? navy.accent : led }]} numberOfLines={1}>
-        {shownTitle}
+        {title}
       </Text>
     </View>
   );
@@ -114,6 +117,7 @@ function StatusDisplay({ onPress }: { onPress: () => void }) {
     connected && record.active ? (
       <Fragment key="rec">
         <Led color={record.paused ? navy.warning : navy.live} blink={!record.paused} />
+        <Text style={[styles.caption, { color: record.paused ? navy.warning : navy.live }]}>{record.paused ? 'Duraklatıldı' : 'Kayıt'}</Text>
         <Text style={[styles.time, { color: record.paused ? navy.warning : navy.live }]}>{record.timecode ?? '00:00:00'}</Text>
       </Fragment>
     ) : null;
@@ -121,23 +125,31 @@ function StatusDisplay({ onPress }: { onPress: () => void }) {
     connected && stream.active ? (
       <Fragment key="live">
         <Ionicons name="radio" size={15} color={navy.live} accessibilityLabel="Canlı yayın" />
+        <Text style={[styles.caption, { color: navy.live }]}>Canlı</Text>
         <Text style={[styles.time, { color: navy.live }]}>{stream.timecode ?? '00:00:00'}</Text>
-        {stream.kbps !== undefined ? <Text style={styles.value}>{(stream.kbps / 1000).toFixed(1)} Mb/s</Text> : null}
       </Fragment>
     ) : null;
+  const warn = warnings.length ? (
+    <Fragment key="warn">
+      <Ionicons name="warning" size={15} color={navy.warning} accessibilityLabel="Uyarı" />
+      <Text style={[styles.value, { color: navy.warning }]} numberOfLines={1}>
+        {warnings.join(' · ')}
+      </Text>
+    </Fragment>
+  ) : null;
   const meters =
-    connected && showStats && stats ? (
+    connected && statsAlways && stats ? (
       <Fragment key="stats">
         <Text style={styles.caption}>CPU</Text>
         <Text style={styles.value}>%{Math.round(stats.cpu)}</Text>
         <Text style={styles.caption}>FPS</Text>
         <Text style={styles.value}>{Math.round(stats.fps)}</Text>
-        {dropped > 0 ? <Text style={[styles.value, { color: navy.warning }]}>{dropped} kare düştü</Text> : null}
+        {stream.active && stream.kbps !== undefined ? <Text style={styles.value}>{(stream.kbps / 1000).toFixed(1)} Mb/s</Text> : null}
       </Fragment>
     ) : null;
 
   if (tall) {
-    const second = [rec, live, meters].filter(Boolean);
+    const second = [rec, live, warn, meters].filter(Boolean);
     return (
       <Pressable onPress={onPress} style={[styles.display, styles.displayTall]} accessibilityRole="button" accessibilityLabel="OBS bağlantısı">
         <View style={styles.tallRow}>
@@ -166,6 +178,7 @@ function StatusDisplay({ onPress }: { onPress: () => void }) {
         {sceneEl ? <Segment>{sceneEl}</Segment> : null}
         {rec ? <Segment>{rec}</Segment> : null}
         {live ? <Segment>{live}</Segment> : null}
+        {warn ? <Segment>{warn}</Segment> : null}
         {meters ? <Segment>{meters}</Segment> : null}
       </ScrollView>
       {/* Sağ kenar geçişi: şeridin kaydırılabildiğini gösterir */}
@@ -222,36 +235,66 @@ function Led({ color, blink }: { color: string; blink?: boolean }) {
 
 export function PageTabs() {
   const pages = useDeck((s) => s.profile.pages);
+  const profile = useDeck((s) => s.profile);
   const pageId = useDeck((s) => s.pageId);
   const setPage = useDeck((s) => s.setPage);
   const editing = useDeck((s) => s.editing);
   const mutate = useDeck((s) => s.mutate);
+  // Beş ve daha az sayfa ekrana eşit genişlikte, kaydırmadan sığar (simge üstte, ad altta).
+  // Daha fazlası ya da düzenleme sırasında (sayfa ekle düğmeleri) şerit yatay kayar.
+  const fixed = !editing && pages.length <= MAX_FIXED_TABS;
+  // Yatayda yükseklik değerli: simge adın yanına geçer, sekme alçalır.
+  const win = useWindowDimensions();
+  const flat = win.width > win.height;
+
+  const tabs = pages.map((p, i) => {
+    const on = p.id === pageId;
+    const icon = pageIcon(p, profile, i);
+    const color = on ? '#fff' : navy.textMuted;
+    const body = (
+      <>
+        <Ionicons name={(on ? icon : outlineOf(icon)) as any} size={fixed && !flat ? 20 : 16} color={color} />
+        <Text style={[fixed && !flat ? styles.tabTextFixed : styles.tabText, { color }]} numberOfLines={1}>
+          {p.name}
+        </Text>
+      </>
+    );
+    return (
+      <Pressable
+        key={p.id}
+        onPress={() => setPage(p.id)}
+        accessibilityRole="tab"
+        accessibilityLabel={p.name}
+        accessibilityState={{ selected: on }}
+        style={fixed ? styles.tabFixedWrap : undefined}
+      >
+        {({ pressed }) =>
+          on ? (
+            <Keycap color={navy.primary} pressed={pressed} height={3} radius={11} ring={navy.accent} faceStyle={fixed ? [styles.tabFaceFixed, flat && styles.tabFlat] : styles.tabFace}>
+              {body}
+            </Keycap>
+          ) : (
+            <View style={[fixed ? [styles.tabOffFixed, flat && styles.tabFlatOff] : styles.tabOff, pressed && { opacity: 0.6 }]}>{body}</View>
+          )
+        }
+      </Pressable>
+    );
+  });
+
+  if (fixed) {
+    return (
+      <View style={styles.tabTrack}>
+        <View style={styles.tabsFixed} accessibilityRole="tablist">
+          {tabs}
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.tabTrack}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.noGrow} contentContainerStyle={styles.tabs}>
-        {pages.map((p) => {
-          const on = p.id === pageId;
-          return (
-            <Pressable key={p.id} onPress={() => setPage(p.id)} accessibilityRole="tab" accessibilityState={{ selected: on }}>
-              {({ pressed }) =>
-                on ? (
-                  <Keycap color={navy.primary} pressed={pressed} height={3} radius={11} ring={navy.accent} faceStyle={styles.tabFace}>
-                    <Text style={[styles.tabText, { color: '#fff' }]} numberOfLines={1}>
-                      {p.name}
-                    </Text>
-                  </Keycap>
-                ) : (
-                  <View style={[styles.tabOff, pressed && { opacity: 0.6 }]}>
-                    <Text style={styles.tabText} numberOfLines={1}>
-                      {p.name}
-                    </Text>
-                  </View>
-                )
-              }
-            </Pressable>
-          );
-        })}
+        {tabs}
         {editing ? (
           <Pressable
             onPress={() => {
@@ -290,6 +333,12 @@ export function PageTabs() {
     </View>
   );
 }
+
+/** Seçili olmayan sekmede simgenin çizgi hâli (varsa). */
+const outlineOf = (icon: string) => (`${icon}-outline` in Ionicons.glyphMap ? `${icon}-outline` : icon);
+
+/** Kaydırmadan, eşit genişlikte gösterilen en çok sekme sayısı. */
+const MAX_FIXED_TABS = 5;
 
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: space.md, paddingTop: 6, paddingBottom: 10 },
@@ -346,7 +395,14 @@ const styles = StyleSheet.create({
     borderBottomColor: navy.bevelLight,
   },
   tabs: { gap: 6, padding: 5, alignItems: 'center' },
-  tabFace: { height: 38, paddingHorizontal: 18, minWidth: 64, alignItems: 'center', justifyContent: 'center', maxWidth: 190 },
+  tabFace: { height: 38, paddingHorizontal: 16, minWidth: 64, alignItems: 'center', justifyContent: 'center', maxWidth: 190, flexDirection: 'row', gap: 6 },
+  tabsFixed: { flexDirection: 'row', gap: 4, padding: 5 },
+  tabFixedWrap: { flex: 1, minWidth: 0 },
+  tabFaceFixed: { height: 52, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 2 },
+  tabOffFixed: { height: 55, borderRadius: 11, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 2 },
+  tabFlat: { height: 38, flexDirection: 'row', gap: 6 },
+  tabFlatOff: { height: 41, flexDirection: 'row', gap: 6 },
+  tabTextFixed: { fontFamily: font.keyBold, fontSize: 12.5 },
   tabOff: {
     height: 41,
     paddingHorizontal: 16,

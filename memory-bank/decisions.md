@@ -131,7 +131,7 @@ Kullanıcıya görünen her metin, BENİOKU'lar, hafıza bankası ve kod yorumla
 - Kaydırıcı konumu p → dB = 60·log10(p) (kübik çarpan): orta nokta ≈ -18 dB, kulağa doğal; 0 dB'de biter (OBS +26'ya kadar izin verir, o kısım OBS'in gelişmiş ses ayarlarında kalır). p=0 → -100 (OBS'te -∞).
 - Sürüklerken en çok 60 ms'de bir `SetInputVolume`; bırakınca son değer. OBS `InputVolumeChanged` ile doğrular, ekran OBS'in değerine döner.
 - **Seçenekler**: tuş olarak "ses ±" (zaten var, ince ayara uygun değil); dikey fader şeritleri (OBS'e benzer ama telefonda dikey ekranda dar kalır). Kaynak başına VU ölçer (`InputVolumeMeters` olayı, saniyede ~20 ileti) bant genişliği ve pil yüzünden şimdilik yok; K-024'te yalnız mikser ekrandayken açılarak eklendi.
-- Varsayılan destede "Mikser" sayfası ve Ana sayfada ona giden tuş var. Eski destelere düzenleme modunda "Mikser ekle" ile eklenir (desteyi sıfırlamadan).
+- Varsayılan destede "Mikser" sayfası ve Ana sayfada ona giden tuş var (tuş K-025’te kalktı; geçiş alt sekmeden). Eski destelere düzenleme modunda "Mikser ekle" ile eklenir (desteyi sıfırlamadan).
 
 ### K-024 · Canlı ses ölçerleri ve görüntüler yalnız ekrandayken istenir
 **Kaynak**: Kullanıcı (rakip karşılaştırmasından sonra karar kartında "Ses ölçerleri ve sahne önizlemesi", 2026-11-27) + Teknik (yöntem) · **Durum**: geçerli
@@ -140,3 +140,13 @@ Kullanıcıya görünen her metin, BENİOKU'lar, hafıza bankası ve kod yorumla
 - Ayarlarda tek anahtar "Canlı sahne görüntüleri" (varsayılan açık) ikisini birden kapatır; sayfa ayarında "Canlı önizleme" (`DeckPage.preview`, belirtilmezse yalnız Sahneler sayfasında açık). Düzenleme modunda önizleme gizli.
 - **Seçenekler**: OBS'in sanal kamerası ya da SRT/RTMP ile gerçek video akışı (akıcı ama OBS'te çıkış ayarı ve kod çözücü ister, K-016'da webcam'i çıkarma gerekçesiyle aynı yük); ölçerleri sürekli açık tutmak (basit ama mikser kapalıyken de saniyede 20 ileti). Ekran görüntüsü yoklaması kurulum istemez; saniyede 2 kare önizleme için yeterli.
 - **Sınır**: gerçek OBS'te ekran görüntüsünün süresi ve telefonda Wi‑Fi yükü ölçülmedi; yavaşsa aralık kendiliğinden uzar (tur bitmeden yenisi başlamaz).
+
+### K-025 · Sade arayüz: beş sabit sekme, sekiz tuşlu Ana sayfa, sorun olunca uyarı
+**Kaynak**: Kullanıcı ("ui için oldukça basit ve kolay birşey istiyorum", 2026-12-04; karar kartında yedi önerinin hepsi) + Teknik (yöntem) · **Durum**: geçerli
+- Varsayılan deste beş sayfa: Ana, Sahneler, Efektler, Mikser, Bilgisayar. Sayfaya götüren tuşlar ("Ana sayfa", "Sahneler", "Mikser" …) kalktı; geçiş yalnız alt sekmeden. Beş ve daha az sayfa varken sekmeler eşit genişlikte, simgeli ve kaydırmasız (`DeckPage.icon`, yoksa `pageIcon` türden çıkarır); daha fazlası ya da düzenleme modunda eski kayan şerit.
+- Ana sayfa 2×4 büyük tuş: Kayıt, Yayın, Mikrofon, Masaüstü sesi, Kaydı duraklat, İşaret koy, Bildirim, Replay kaydet. "Stüdyo modu" Sahneler sayfasına geçti ("Yayına al" oradaki canlı önizlemede). Sanal kamera ve OBS slayt gösterisi (eski Slaytlar sayfası) varsayılan destede yok; tuş düzenleyicide duruyor. Bilgisayar sayfası 3×4, satırlar konuya göre.
+- Durum ekranı: OBS sürümü, CPU, FPS, Mb/s yok; yalnız bağlantı, yayındaki sahne, "Kayıt"/"Canlı" süreleri. Ölçümler bir sorun olunca uyarı olarak çıkar (`obs/health.ts`: CPU ≥ %85, atlanan kare > %0,5, yayında ağdan düşen kare); hepsi Bağlantı sayfasında "Sağlık" satırında. Ayar `showStats` (eski "Üst bilgi çubuğu", varsayılan açık) yerine `statsAlways` ("Ölçümleri hep göster", varsayılan kapalı): eski kayıtlı ayar yok sayılır.
+- Yalnız stüdyo geçişi yapan tuş (`studioOnly`) stüdyo modu kapalıyken ızgarada gizlenir. Basılı tutulacak tuşta "Basılı tut" yazısı ve basarken alttan dolan kapak (600 ms); eski el simgesi kalktı. Mikserde OBS'in kendi adları Türkçe (`channelTitle`: "Desktop Audio" → "Masaüstü sesi", "Mic/Aux 2" → "Mikrofon 2"), dB küçük ve soluk. Boş sayfa ne yapılacağını yazar.
+- **Seçenekler**: "Basit/Gelişmiş mod" anahtarı (esnek ama iki arayüzü sürdürmek gerekir); baştan tasarım (gereğinden büyük). Varsayılanı sadeleştirmek seçildi.
+- **Sınır**: telefonda kayıtlı deste kendiliğinden değişmez (kullanıcının düzenlemesi silinmesin); yeni düzen için Ayarlar › "Varsayılana dön". Sekme simgesi, stüdyo tuşunu gizleme, sade durum ekranı ve mikser adları eski destede de geçerli.
+

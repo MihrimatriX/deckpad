@@ -20,6 +20,8 @@ Fullstack geliştirici (.NET, React/Next.js, Unity) ve dijital oyun tasarımı e
 12. (2026-11-15) "OBS'i ve bilgisayarımı telefonumdan verimli ve kullanışlı şekilde kullanabileceğim bir hale getirmek istiyorum, kullanımı da oldukça kolay olmalı." → öncelik günlük kullanımdaki pürüzler; ilk iş otomatik sayfaların OBS'i izlemesi.
 13. (2026-11-26) "camlink ile olan olayı doğrudan kopart burdan. onunla bir işimiz yok benim amacım kullanımı kolay ve güçlü bir yayın paneli hazırlamak telefonumdan bilgisayarımı ve obs'i yönetebilecek şık hızlı efektif bir uygulama geliştirmek." → camlink bağı koptu (K-022); plan: günlük pürüzler, mikser ve hazır desteler, telefonda uçtan uca deneme ve v1.1.
 
+14. (2026-12-04) "ui için oldukça basit ve kolay birşey istiyorum" → yedi sadeleştirmenin hepsi (K-025): beş sabit sekme, sekiz tuşlu Ana sayfa, ölçümler yalnız sorun olunca.
+
 ## Kullanıcının çalışma tercihleri
 
 - Cevaplar Türkçe; önce doğrudan cevap, sonra kısa neden/nasıl; farklı yaklaşımları artı/eksi ile karşılaştır.

@@ -9,7 +9,9 @@ import { addPage, movePage, removePage, updatePage, useDeck, validateProfile } f
 import { pageShowsPreview } from '../deck/model';
 import { obsClient } from '../obs/client';
 import { parseObsQr, unknownQrHint } from '../obs/qr';
+import { healthWarnings } from '../obs/health';
 import { useObs } from '../obs/store';
+import { useShallow } from 'zustand/react/shallow';
 import { hubClient, hubUrl, useHub } from '../hub/client';
 import { parsePairQr, type PairInfo } from '../hub/pair';
 import { pullDeck, pushDeck } from '../hub/sync';
@@ -26,6 +28,9 @@ export function ConnectSheet({ visible, onClose }: { visible: boolean; onClose: 
   const status = useObs((s) => s.status);
   const error = useObs((s) => s.error);
   const version = useObs((s) => s.obsVersion);
+  const stats = useObs((s) => s.stats);
+  const stream = useObs((s) => s.stream);
+  const warnings = useObs(useShallow((s) => (s.status === 'connected' ? healthWarnings(s) : [])));
   const [host, setHost] = useState(settings.host);
   const [port, setPort] = useState(String(settings.port));
   const [password, setPassword] = useState(settings.password);
@@ -120,6 +125,21 @@ export function ConnectSheet({ visible, onClose }: { visible: boolean; onClose: 
           <Text style={styles.statusLabel}>OBS</Text>
           <Text style={styles.statusText} numberOfLines={2}>{statusText}</Text>
         </View>
+        {status === 'connected' && stats ? (
+          // Durum ekranı sade kalır; ayrıntılı ölçümler burada.
+          <View style={styles.statusRow}>
+            <View style={[styles.dot, { backgroundColor: warnings.length ? navy.warning : navy.success }]} />
+            <Text style={styles.statusLabel}>Sağlık</Text>
+            <Text style={styles.statusText} numberOfLines={3}>
+              {[
+                warnings.length ? warnings.join(' · ') : 'Sorun yok',
+                `CPU %${Math.round(stats.cpu)}`,
+                `${Math.round(stats.fps)} FPS`,
+                ...(stream.active && stream.kbps !== undefined ? [`${(stream.kbps / 1000).toFixed(1).replace('.', ',')} Mb/s`] : []),
+              ].join(' · ')}
+            </Text>
+          </View>
+        ) : null}
         <View style={styles.statusRow}>
           <View style={[styles.dot, { backgroundColor: hubColor }]} />
           <Text style={styles.statusLabel}>Bilgisayar</Text>
@@ -362,7 +382,12 @@ export function SettingsSheet({ visible, onClose }: { visible: boolean; onClose:
 
       <ToggleRow label="Ekranı açık tut" hint="Yayın sırasında ekran kararmasın" value={s.keepAwake} onChange={(keepAwake) => void s.save({ keepAwake })} />
       <ToggleRow label="Titreşim" value={s.haptics} onChange={(haptics) => void s.save({ haptics })} />
-      <ToggleRow label="Üst bilgi çubuğu" hint="CPU, FPS, düşen kare, yayın hızı" value={s.showStats} onChange={(showStats) => void s.save({ showStats })} />
+      <ToggleRow
+        label="Ölçümleri hep göster"
+        hint="CPU, FPS ve yayın hızı durum ekranında hep dursun. Kapalıyken yalnız bir sorun olunca uyarı çıkar."
+        value={s.statsAlways}
+        onChange={(statsAlways) => void s.save({ statsAlways })}
+      />
       <ToggleRow
         label="Canlı sahne görüntüleri"
         hint="Sahne tuşlarında küçük resim ve canlı önizleme. Kapatınca ağ ve pil kullanımı azalır."

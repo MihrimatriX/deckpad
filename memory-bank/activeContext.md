@@ -1,6 +1,6 @@
 # Aktif bağlam
 
-**Son güncelleme**: 2026-11-27
+**Son güncelleme**: 2026-12-04
 
 ## Şu an
 
@@ -9,6 +9,7 @@
 - **2026-11-26: plan 2. adım (günlük pürüzler) bitti**, aynı dal: bilgisayar ses tuşlarında düzey (`volume get`, contracts.md), dikey telefonda uzayan tuşlar (`deck/layout.ts`) ve iki satırlı durum ekranı (yayındaki sahne dahil), tanınmayan QR uyarısı (`obs/qr.ts` › `unknownQrHint`), `HubHost.Pair` dinlenen portu kullanır. Sırada 3. adım: ses mikseri sayfası ve hazır desteler.
 - **2026-11-26: mikser sayfası (K-023)**, aynı dal: `components/Mixer.tsx`, `deck/mixer.ts`, `useObs.volumes`. Sırada hazır desteler (yayın, ders, sunum).
 - **2026-11-27: ses ölçerleri ve canlı görüntü (K-024)**, dal `claude/project-thread-ulwtlh` (PR #1 birleşti, dal `main`'den yeniden açıldı). Kullanıcı rakip karşılaştırmasından sonra karar kartında "Ses ölçerleri ve sahne önizlemesi"ni seçti. Mikserde stereo ölçer (`obs/meters.ts`), sahne tuşlarında küçük görüntü ve Sahneler sayfasında program/önizleme görüntüsü (`obs/thumbs.ts`, `components/LivePreview.tsx`), ayar "Canlı sahne görüntüleri", sayfa ayarı "Canlı önizleme". Rakiplerdeki öteki açıklar (sırasıyla): otomasyon (tetikleyici, koşul, uzun basma; hazır desteler buraya), Twitch/YouTube sohbeti, küçükler (OBS profili/sahne koleksiyonu, geri sayım, yayın geçmişi). Gerçek telefon denemesi ve v1.1 hâlâ bekliyor.
+- **2026-12-04: sade arayüz (K-025)**, dal `claude/project-thread-da3tcw`. Kullanıcı: "Kullanım açısından kolaylık ne seviyede sence ui için oldukça basit ve kolay birşey istiyorum". Değerlendirme (10 üzerinden 6: şık ama aynı anda çok şey gösteriyor) ve yedi öneri sunuldu; kullanıcı karar kartında hepsini seçti. Beş sabit sekme, 8 tuşlu Ana sayfa, sade durum ekranı + uyarılar, Sahneler boşluğu, mikserde Türkçe adlar, "Yayına al" yalnız stüdyo modunda, basılı tutarken dolan tuş. Telefondaki eski deste için "Varsayılana dön" gerekir. Sıradakiler değişmedi: telefonda uçtan uca deneme ve v1.1, rakiplerdeki öteki açıklar (otomasyon, sohbet).
 - K-021 (canlı otomatik sayfalar) `1d8f384`'te commit edildi.
 - **Depo herkese açık** (K-019): `MihrimatriX/deckpad`. Sürüm `v1.0.0` Releases'ta: `StudioHub.exe` (tek dosya) ve `DeckPad.apk`. İndirme sayfası GitHub Pages: https://mihrimatrix.github.io/deckpad/ (`main` › `/docs`). Bağlantılar `releases/latest/download/<ad>` biçiminde; yeni sürümde aynı adlarla yükle.
 - Commit yazarı `28717150+MihrimatriX@users.noreply.github.com` (yalnız bu depoda `git config`). İlk commit de buna yeniden yazıldı (`48923a0` → `59760de`, force-push).

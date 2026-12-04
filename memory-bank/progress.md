@@ -1,6 +1,6 @@
 # İlerleme
 
-**Son güncelleme**: 2026-11-26
+**Son güncelleme**: 2026-12-04
 
 ## Sürüm geçmişi
 
@@ -16,6 +16,7 @@
 | camlink ayrımı (2026-11-26) | camlink'le her bağ koptu (K-022): `contracts.md` yalnız bu depo; eski `deckpad-camlink.lua` taşıma kodu silindi. Davranış değişikliği yok. |
 | günlük pürüzler (2026-11-26) | Bilgisayar ses tuşları Windows düzeyini gösterir (`volume get`); dikey telefonda tuşlar uzar, durum ekranı iki satıra çıkar ve yayındaki sahneyi gösterir; tanınmayan QR'da ne yapılacağı yazar; QR dinlenen portu taşır. |
 | mikser (2026-11-26) | Mikser sayfası (K-023): OBS ses kaynakları için sustur + kaydırıcı + dB; varsayılan destede ve "Mikser ekle" ile. |
+| sade arayüz (2026-12-04) | K-025: beş sabit simgeli sekme, 8 tuşlu Ana sayfa, sayfa tuşları kalktı, sade durum ekranı + sorun uyarıları, "Yayına al" yalnız stüdyo modunda, basılı tutarken dolan tuş, mikserde Türkçe adlar. |
 
 ## Doğrulanan
 
@@ -38,6 +39,8 @@
 - 2026-11-26, günlük pürüzler: 31/31 test, tsc temiz, `export:panel`. StudioHub DevServer + sahte OBS + Playwright (390×844 ve 1000×600): dikeyde tuşlar uzadı, durum ekranı "OBS · PC · Kamera" ve altında kayıt/yayın/CPU satırları; Bilgisayar sayfasında Ses −/+ "%40" gösterdi, Ses + ile %45, Sessiz'e basınca üç tuş "SESSİZ" oldu (DevServer günlüğünde `volume Get/Up/ToggleMute`). Tanınmayan QR uyarısı yalnız birim testte; **telefon kamerasında görülmedi**.
 
 - 2026-11-27, ses ölçerleri ve canlı görüntü (K-024): 39/39 test (ölçer aboneliği yalnız istenince ve `Reidentify` ile, ekran görüntüleri tek batch'te, ölçer tepe düşüşü, stüdyo modu açılınca önizlemenin okunması ve geçişin önizlemeyi yayına alması, önizleme seçiminin içe aktarmada korunması), tsc temiz, `export:panel`. DevServer + sahte OBS + Playwright (390×844, 1000×600): mikserde dalgalanan stereo çubuklar ve tepe çizgileri, susturulan kanal boş; Sahneler sayfasında tuşlarda küçük görüntü, üstte "CANLI" program görüntüsü; OBS'te stüdyo modu açılınca önizleme yanında belirdi, "Yayına al"a basınca sahte OBS'te program değişti ve tuşlar YAYINDA/ÖNİZLEME'yi takas etti; yatayda görüntü solda; sayfa ayarındaki anahtar önizlemeyi kapatıp açtı ve bilgisayardaki desteye yazıldı. **Gerçek OBS'te (ekran görüntüsü hızı) ve telefonda denenmedi.**
+
+- 2026-12-04, sade arayüz (K-025): 43/43 test (sade varsayılan deste ve sekme simgelerinin içe aktarmada korunması, `studioOnly`, `channelTitle`, `healthWarnings`), tsc temiz, `export:panel`. Web derlemesi + sahte OBS + Playwright (390×844, 1000×600): Ana sayfada 2×4 büyük tuş, beş sekme kaydırmasız; durum ekranı iki satır (OBS · sahne / Kayıt · Canlı); Sahneler'de önizleme ile tuşlar arasında boşluk yok; Yayın'a basılı tutarken kapak alttan doldu; mikserde "Masaüstü sesi", "Mikrofon"; yatayda sekmeler tek satır. Önce/sonra görüntüleri proje dosyalarında `deckpad/sadelestirme/`. **Telefonda ve gerçek OBS'te denenmedi; sağlık uyarıları yalnız birim testte.**
 
 - 2026-11-26, mikser: 34/34 test (düzeylerin okunması, `SetInputVolume` ve olayla güncelleme, fader eğrisi, sayfa türünün içe aktarmada korunması). DevServer + sahte OBS + Playwright: 390×844'te üç kanal, kaydırıcıyı fareyle %50'ye sürükleyince sahte OBS'te -18,1 dB oldu, mikrofonun sustur tuşu çalıştı; 1000×600'de iki sütun. **Gerçek OBS'te ve telefonda dokunmayla denenmedi.**
 

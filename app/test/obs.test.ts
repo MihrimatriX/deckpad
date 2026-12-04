@@ -6,12 +6,13 @@ import { obsClient } from '../src/obs/client';
 import { useObs } from '../src/obs/store';
 import { parseObsQr } from '../src/obs/qr';
 import { buttonState, runButton } from '../src/deck/run';
-import { pageShowsPreview, type DeckButton } from '../src/deck/model';
+import { pageIcon, pageShowsPreview, studioOnly, type DeckButton } from '../src/deck/model';
 import { syncAutoButtons, validateProfile } from '../src/deck/ops';
 import { defaultProfile, sceneButtons, sceneOf } from '../src/deck/defaults';
 import { MockObs } from './mock-obs';
 import { meterPos, nextMeter, useMeters } from '../src/obs/meters';
-import { dbToPos, formatDb, mixerChannels, posToDb } from '../src/deck/mixer';
+import { channelTitle, dbToPos, formatDb, mixerChannels, posToDb } from '../src/deck/mixer';
+import { healthWarnings } from '../src/obs/health';
 
 const PORT = 45455;
 const PASS = 'gizli-şifre';
@@ -270,6 +271,25 @@ describe('yardımcılar', () => {
   });
 });
 
+test('mikserde OBS\'in İngilizce adları Türkçe görünür, kullanıcının adı korunur', () => {
+  assert.equal(channelTitle('Desktop Audio'), 'Masaüstü sesi');
+  assert.equal(channelTitle('Mic/Aux'), 'Mikrofon');
+  assert.equal(channelTitle('Mic/Aux 2'), 'Mikrofon 2');
+  assert.equal(channelTitle('Rode NT-USB'), 'Rode NT-USB');
+  assert.equal(channelTitle('Desktop Audio Yedek'), 'Desktop Audio Yedek');
+});
+
+test('yayın sağlığı: sorun yoksa uyarı yok, varsa ne olduğu yazılır', () => {
+  const ok = { cpu: 12, fps: 60, renderSkipped: 0, renderTotal: 1000, outputSkipped: 1, outputTotal: 1000 };
+  assert.deepEqual(healthWarnings({ stats: ok, stream: { active: true, dropped: 0 } }), []);
+  assert.deepEqual(healthWarnings({ stats: undefined, stream: { active: false } }), []);
+  assert.deepEqual(
+    healthWarnings({ stats: { ...ok, cpu: 91.6, outputSkipped: 20 }, stream: { active: true, dropped: 12 } }),
+    ['CPU %92', 'Kodlayıcı yetişmiyor', 'Ağ: 12 kare düştü'],
+  );
+  assert.deepEqual(healthWarnings({ stats: ok, stream: { active: false, dropped: 5 } }), [], 'yayın kapalıyken ağ uyarısı yok');
+});
+
 test('mikser fader eğrisi ve dB yazımı', () => {
   assert.equal(posToDb(0), -100);
   assert.equal(posToDb(1), 0);
@@ -288,14 +308,31 @@ test('mikser sayfası: varsayılan destede var, içe aktarmada türü korunur', 
   const p = defaultProfile();
   const mixer = p.pages.find((pg) => pg.kind === 'mixer');
   assert.ok(mixer, 'varsayılan destede mikser sayfası');
-  assert.ok(
-    p.pages[0].buttons.some((b) => b.actions[0]?.type === 'page' && (b.actions[0] as any).pageId === mixer!.id),
-    'ana sayfadan mikser tuşu',
-  );
   const round = validateProfile(JSON.parse(JSON.stringify(p)));
   assert.equal(round.pages.find((pg) => pg.id === mixer!.id)?.kind, 'mixer');
   const bogus = validateProfile({ pages: [{ id: 'x', name: 'X', kind: 'tuhaf', buttons: [] }] });
   assert.equal(bogus.pages[0].kind, undefined);
+});
+
+test('sade varsayılan deste: beş sayfa, sayfaya götüren tuş yok, simgeler içe aktarmada korunur', () => {
+  const p = defaultProfile();
+  assert.deepEqual(p.pages.map((pg) => pg.name), ['Ana', 'Sahneler', 'Efektler', 'Mikser', 'Bilgisayar']);
+  assert.ok(p.pages[0].buttons.length <= 8, 'ana sayfada en çok sekiz tuş');
+  const nav = p.pages.flatMap((pg) => pg.buttons).filter((b) => b.actions.some((a) => a.type === 'page'));
+  assert.equal(nav.length, 0, 'sayfa geçişi alt sekmeden');
+  const round = validateProfile(JSON.parse(JSON.stringify(p)));
+  assert.deepEqual(round.pages.map((pg, i) => pageIcon(pg, round, i)), ['home', 'albums', 'musical-notes', 'options', 'desktop']);
+  // Simgesi seçilmemiş eski destede sayfa türünden çıkarılır.
+  const old = validateProfile({ ...p, pages: p.pages.map(({ icon: _i, ...pg }) => pg) });
+  assert.deepEqual(old.pages.map((pg, i) => pageIcon(pg, old, i)), ['home', 'albums', 'musical-notes', 'options', 'grid']);
+});
+
+test('"Yayına al" gibi tuşlar yalnız stüdyo modunda görünür', () => {
+  assert.equal(studioOnly(btn([{ type: 'studioTransition' }])), true);
+  assert.equal(studioOnly(btn([{ type: 'delay', ms: 100 }, { type: 'studioTransition' }])), true);
+  assert.equal(studioOnly(btn([{ type: 'studioTransition' }, { type: 'record', mode: 'toggle' }])), false, 'karışık tuş hep görünür');
+  assert.equal(studioOnly(btn([{ type: 'studioMode', mode: 'toggle' }])), false);
+  assert.equal(studioOnly(btn([])), false);
 });
 
 test('canlı önizleme: yalnız Sahneler sayfasında kendiliğinden açık, seçim içe aktarmada korunur', () => {

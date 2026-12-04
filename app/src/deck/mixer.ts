@@ -52,3 +52,13 @@ export function mixerChannels(
   const rest = audio.filter((n) => !first.includes(n));
   return [...first.map((name) => ({ name, special: true })), ...rest.map((name) => ({ name, special: false }))];
 }
+
+/**
+ * Kanalın ekranda görünen adı. OBS'in kendi verdiği İngilizce adlar ("Desktop Audio", "Mic/Aux 2") Türkçeleşir;
+ * kullanıcının verdiği adlar olduğu gibi kalır.
+ */
+export function channelTitle(name: string): string {
+  const m = /^(Desktop Audio|Mic\/Aux)(?: (\d+))?$/.exec(name.trim());
+  if (!m) return name;
+  return `${m[1] === 'Mic/Aux' ? 'Mikrofon' : 'Masaüstü sesi'}${m[2] ? ` ${m[2]}` : ''}`;
+}

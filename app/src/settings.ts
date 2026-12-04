@@ -13,7 +13,8 @@ export interface Settings {
   password: string;
   keepAwake: boolean;
   haptics: boolean;
-  showStats: boolean;
+  /** CPU, FPS ve yayın hızını durum ekranında hep göster. Kapalıyken yalnız bir sorun olduğunda uyarı çıkar. */
+  statsAlways: boolean;
   /** StudioHub (bilgisayar eylemleri). Boşsa eşleşilmemiş demektir. */
   hubHost: string;
   hubPort: number;
@@ -37,7 +38,7 @@ const defaults: Settings = {
   password: '',
   keepAwake: true,
   haptics: true,
-  showStats: true,
+  statsAlways: false,
   hubHost: '',
   hubPort: 4466,
   hubToken: '',

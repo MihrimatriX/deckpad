@@ -26,6 +26,7 @@ export const DeckButtonView = memo(function DeckButtonView({
   incomplete,
   pressed,
   image,
+  hold,
 }: {
   button: DeckButton;
   /** Tuş genişliği; yazı ve simge buna göre ölçeklenir. */
@@ -38,6 +39,8 @@ export const DeckButtonView = memo(function DeckButtonView({
   pressed?: boolean;
   /** Sahnenin canlı küçük resmi (data URI); varsa tuşun yüzünü kaplar, etiket altta okunur kalır. */
   image?: string;
+  /** Basılı tutulacak tuşta 0→1 ilerleme: kapak alttan dolar, dolunca tuş çalışır. */
+  hold?: Animated.Value;
 }) {
   const r = Math.max(10, size * 0.16);
   const inset = Math.max(2, Math.round(size * 0.03));
@@ -96,6 +99,12 @@ export const DeckButtonView = memo(function DeckButtonView({
               <LinearGradient pointerEvents="none" colors={['rgba(4,10,24,0)', 'rgba(4,10,24,0.85)']} locations={[0.35, 1]} style={StyleSheet.absoluteFill} />
             </>
           ) : null}
+          {hold ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.holdFill, { height: hold.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]}
+            />
+          ) : null}
           <View pointerEvents="none" style={[styles.highlight, { borderTopLeftRadius: r, borderTopRightRadius: r }]} />
           {tc ? <View style={[styles.led, { backgroundColor: tc, shadowColor: tc, width: size * 0.32 }]} /> : null}
           {image ? null : button.icon ? (
@@ -113,8 +122,10 @@ export const DeckButtonView = memo(function DeckButtonView({
               </Text>
             </View>
           ) : null}
-          {button.confirm && !editing ? (
-            <Ionicons name="hand-left" size={Math.max(10, size * 0.1)} color="rgba(255,255,255,0.55)" style={[styles.corner, { top: r * 0.45, right: r * 0.45 }]} />
+          {button.confirm && !editing && !showSub && size >= 64 ? (
+            <Text style={[styles.holdHint, { fontSize: Math.max(9, Math.min(12, size * 0.085)) }]} numberOfLines={1}>
+              Basılı tut
+            </Text>
           ) : null}
           {incomplete ? <Ionicons name="warning" size={16} color={navy.warning} style={[styles.corner, { top: r * 0.4, left: r * 0.4 }]} /> : null}
         </LinearGradient>
@@ -220,6 +231,8 @@ const styles = StyleSheet.create({
   subPill: { borderRadius: 5, paddingHorizontal: 6, paddingVertical: 1, maxWidth: '100%' },
   subText: { color: '#050C1F', fontFamily: font.keyBold, letterSpacing: 0.3, fontVariant: ['tabular-nums'] },
   corner: { position: 'absolute' },
+  holdFill: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(255,255,255,0.28)' },
+  holdHint: { color: 'rgba(255,255,255,0.72)', fontFamily: font.medium, letterSpacing: 0.2 },
   editBadge: {
     position: 'absolute',
     top: -4,

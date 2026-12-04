@@ -52,7 +52,7 @@ Portlar, QR biçimi ve WebSocket mesajları: [`memory-bank/contracts.md`](memory
    `-Apk` DeckPad'i derleyip USB'deki telefona yükler (telefonda USB hata ayıklama izni gerekir). Telefon takılı değilse APK `C:\Apps\StudioHub\DeckPad.apk`'de durur.
 2. **OBS**: OBS kapalıyken StudioHub'da **OBS'i hazırla**, sonra **OBS'i aç**. WebSocket'i açar, DeckPad panelini ve kurulum betiğini OBS'e ekler.
 3. **Telefon**: DeckPad'i aç; ilk açılışta kamera açılır, StudioHub'daki QR'ı okut. OBS ve bilgisayar tek seferde eşleşir; sonraki açılışlarda kendiliğinden bağlanır.
-   İlk bağlantıda **Sahneler** ve **Ses efektleri** sayfaları OBS'teki sahne ve kaynaklarla dolar. Ana sayfadaki **Bildirim** tuşu yayında birkaç saniye yazı gösterir (yazıyı tuşu düzenleyerek değiştirirsin).
+   İlk bağlantıda **Sahneler** ve **Efektler** sayfaları OBS'teki sahne ve kaynaklarla dolar. Ana sayfadaki **Bildirim** tuşu yayında birkaç saniye yazı gösterir (yazıyı tuşu düzenleyerek değiştirirsin).
 
 StudioHub olmadan: OBS › Araçlar › WebSocket Sunucu Ayarları › **Bağlantı bilgilerini göster**'deki QR'ı okut.
 Ayrıntılı kullanım: [DeckPad](app/README.md) · [StudioHub](studiohub/README.md) · [OBS betiği](obs-script/README.md).

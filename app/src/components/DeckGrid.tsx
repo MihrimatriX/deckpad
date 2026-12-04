@@ -1,14 +1,15 @@
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { Animated as RNAnimated, Easing, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import Animated, { useAnimatedRef } from 'react-native-reanimated';
 import Sortable, { type SortableGridRenderItem } from 'react-native-sortables';
 import { buttonIncomplete } from '../deck/actions';
 import { fitGrid, GAP } from '../deck/layout';
 import { useSceneThumbs, useThumbs } from '../obs/thumbs';
-import type { DeckButton, DeckPage } from '../deck/model';
-import { isPcAction } from '../deck/model';
+import type { DeckButton, DeckPage, DeckProfile } from '../deck/model';
+import { isPcAction, studioOnly } from '../deck/model';
 import { buttonState, pcButtonState, runButton } from '../deck/run';
 import { useHub } from '../hub/client';
 import { useDeck } from '../deck/store';
@@ -17,14 +18,20 @@ import { useShallow } from 'zustand/react/shallow';
 import { useSettings } from '../settings';
 import { DeckButtonView } from './DeckButtonView';
 import { toast } from './ui';
-import { navy } from '../theme';
+import { font, navy } from '../theme';
 
 /** Tuşları çevreleyen ön panelin iç boşluğu. */
 const FP = 12;
 
-export function DeckGrid({ page, onEditButton }: { page: DeckPage; onEditButton: (b: DeckButton) => void }) {
+/**
+ * `top`: tuşlar alanın üstüne yaslanır (canlı önizleme üstteyken aradaki boşluk kalmasın); yoksa ortalanır.
+ */
+export function DeckGrid({ page, onEditButton, top }: { page: DeckPage; onEditButton: (b: DeckButton) => void; top?: boolean }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   const editing = useDeck((s) => s.editing);
+  // Önizleme yalnız dikeyde üstte durur; yatayda yanda olduğundan tuşlar ortada kalır.
+  const win = useWindowDimensions();
+  const alignTop = !!top && win.height > win.width;
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -45,9 +52,9 @@ export function DeckGrid({ page, onEditButton }: { page: DeckPage; onEditButton:
     <View style={styles.fill} onLayout={onLayout}>
       {size > 0 ? (
         editing ? (
-          <EditGrid page={layoutPage} size={size} height={height} width={gridWidth} onEditButton={onEditButton} />
+          <EditGrid page={layoutPage} size={size} height={height} width={gridWidth} onEditButton={onEditButton} top={alignTop} />
         ) : (
-          <PlayGrid page={layoutPage} size={size} height={height} width={gridWidth} />
+          <PlayGrid page={layoutPage} size={size} height={height} width={gridWidth} top={alignTop} />
         )
       ) : null}
     </View>
@@ -56,20 +63,31 @@ export function DeckGrid({ page, onEditButton }: { page: DeckPage; onEditButton:
 
 // ---------- Normal mod: basınca çalışır ----------
 
-function PlayGrid({ page, size, height, width }: { page: DeckPage; size: number; height: number; width: number }) {
+function PlayGrid({ page, size, height, width, top }: { page: DeckPage; size: number; height: number; width: number; top?: boolean }) {
+  // "Yayına al" gibi yalnız stüdyo modunda işe yarayan tuşlar stüdyo modu kapalıyken gizlenir.
+  const studio = useObs((s) => s.studioMode);
+  const buttons = useMemo(() => (studio ? page.buttons : page.buttons.filter((b) => !studioOnly(b))), [page.buttons, studio]);
+  const empty = useDeck((s) => (buttons.length ? null : emptyText(page.id, s.profile)));
   // Bu sayfadaki sahne tuşlarının küçük resimleri birkaç saniyede bir tazelenir.
   const thumbsOn = useSettings((s) => s.sceneThumbs);
   const scenes = useMemo(() => [...new Set(page.buttons.map(sceneOfButton).filter((x): x is string => !!x))], [page.buttons]);
   useSceneThumbs(scenes, thumbsOn, Math.min(320, Math.round(size * 2)));
   return (
-    <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-      <Faceplate>
-        <View style={[styles.wrap, { width }]}>
-          {page.buttons.map((b) => (
-            <PlayButton key={b.id} button={b} size={size} height={height} />
-          ))}
+    <ScrollView contentContainerStyle={[styles.scrollContent, top && styles.scrollTop]} showsVerticalScrollIndicator={false}>
+      {empty ? (
+        <View style={styles.empty}>
+          <Ionicons name="apps-outline" size={36} color={navy.textMuted} />
+          <Text style={styles.emptyText}>{empty}</Text>
         </View>
-      </Faceplate>
+      ) : (
+        <Faceplate>
+          <View style={[styles.wrap, { width }]}>
+            {buttons.map((b) => (
+              <PlayButton key={b.id} button={b} size={size} height={height} />
+            ))}
+          </View>
+        </Faceplate>
+      )}
     </ScrollView>
   );
 }
@@ -87,6 +105,8 @@ function PlayButton({ button, size, height }: { button: DeckButton; size: number
   const haptics = useSettings((s) => s.haptics);
   const setPage = useDeck((s) => s.setPage);
   const [busy, setBusy] = useState(false);
+  // Basılı tutulması gereken tuşta kapak, bırakmadan çalışacağı ana kadar alttan dolar.
+  const hold = useRef(new RNAnimated.Value(0)).current;
 
   const run = useCallback(async () => {
     if (button.spacer || busy) return;
@@ -118,7 +138,15 @@ function PlayButton({ button, size, height }: { button: DeckButton; size: number
 
   return (
     <Pressable
-      onPressIn={() => haptics && void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)}
+      onPressIn={() => {
+        if (haptics) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        if (button.confirm) RNAnimated.timing(hold, { toValue: 1, duration: HOLD_MS, easing: Easing.linear, useNativeDriver: false }).start();
+      }}
+      onPressOut={() => {
+        if (!button.confirm) return;
+        hold.stopAnimation();
+        RNAnimated.timing(hold, { toValue: 0, duration: 180, useNativeDriver: false }).start();
+      }}
       onPress={() => {
         if (button.confirm) toast('Çalıştırmak için basılı tut');
         else void run();
@@ -128,7 +156,7 @@ function PlayButton({ button, size, height }: { button: DeckButton; size: number
         if (haptics) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
         void run();
       }}
-      delayLongPress={button.confirm ? 600 : 400}
+      delayLongPress={button.confirm ? HOLD_MS : 400}
       accessibilityRole="button"
       accessibilityLabel={button.label}
     >
@@ -141,6 +169,7 @@ function PlayButton({ button, size, height }: { button: DeckButton; size: number
           state={state}
           pressed={pressed || busy}
           incomplete={buttonIncomplete(button)}
+          hold={button.confirm ? hold : undefined}
         />
       )}
     </Pressable>
@@ -155,12 +184,14 @@ function EditGrid({
   height,
   width,
   onEditButton,
+  top,
 }: {
   page: DeckPage;
   size: number;
   height: number;
   width: number;
   onEditButton: (b: DeckButton) => void;
+  top?: boolean;
 }) {
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const mutate = useDeck((s) => s.mutate);
@@ -176,7 +207,7 @@ function EditGrid({
   );
 
   return (
-    <Animated.ScrollView ref={scrollRef} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+    <Animated.ScrollView ref={scrollRef} contentContainerStyle={[styles.scrollContent, top && styles.scrollTop]} showsVerticalScrollIndicator={false}>
       <Faceplate>
       <View style={{ width }}>
         <Sortable.Grid
@@ -225,8 +256,22 @@ const styles = StyleSheet.create({
   },
   fill: { flex: 1 },
   scrollContent: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 4 },
+  scrollTop: { justifyContent: 'flex-start' },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 32 },
+  emptyText: { color: navy.textMuted, fontFamily: font.medium, fontSize: 14, lineHeight: 20, textAlign: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
 });
+
+/** Basılı tutulacak tuşun çalışması için gereken süre. */
+const HOLD_MS = 600;
+
+/** Boş sayfada ne yapılacağını söyleyen yazı. */
+function emptyText(pageId: string, profile: DeckProfile): string {
+  if (pageId === profile.autoSfxPageId)
+    return "OBS'teki \"Ses Efektleri\" sahnesine ses ekleyince burada tuş olarak görünür. Sahneyi OBS › Araçlar › Betikler › DeckPad'den kurabilirsin.";
+  if (pageId === profile.autoScenesPageId) return "OBS'e bağlanınca sahnelerin burada tuş olarak görünür.";
+  return 'Bu sayfa boş. Sağ üstteki kaleme basıp tuş ekle.';
+}
 
 /** Tuş bir sahneye geçiyorsa (yayına ya da önizlemeye) o sahnenin adı; küçük resim için. */
 function sceneOfButton(b: DeckButton): string | undefined {
