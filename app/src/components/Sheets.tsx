@@ -5,21 +5,23 @@ import { useEffect, useState } from 'react';
 import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { defaultProfile, muteButtons, sceneButtons } from '../deck/defaults';
+import { DECK_PRESETS } from '../deck/presets';
 import { addPage, movePage, removePage, updatePage, useDeck, validateProfile } from '../deck/store';
-import { pageShowsPreview } from '../deck/model';
+import { PAGE_ICONS, pageIcon, pageShowsPreview } from '../deck/model';
 import { obsClient } from '../obs/client';
 import { parseObsQr, unknownQrHint } from '../obs/qr';
 import { healthWarnings } from '../obs/health';
 import { useObs } from '../obs/store';
 import { useShallow } from 'zustand/react/shallow';
 import { hubClient, hubUrl, useHub } from '../hub/client';
+import { discoverHubs, type DiscoveredHub } from '../hub/discover';
 import { parsePairQr, type PairInfo } from '../hub/pair';
 import { pullDeck, pushDeck } from '../hub/sync';
 import { isWeb, panelMode } from '../panel';
 import { useSettings } from '../settings';
 import { deviceName } from '../device';
 import { font, navy, radius, space } from '../theme';
-import { Btn, Field, Hint, Label, Sheet, Stepper, ToggleRow, toast } from './ui';
+import { Btn, Field, Hint, Keycap, Label, Sheet, Stepper, ToggleRow, toast } from './ui';
 
 // ---------- Bağlantı ----------
 
@@ -36,12 +38,15 @@ export function ConnectSheet({ visible, onClose }: { visible: boolean; onClose: 
   const [password, setPassword] = useState(settings.password);
   const [showPass, setShowPass] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [foundHubs, setFoundHubs] = useState<DiscoveredHub[]>([]);
 
   useEffect(() => {
     if (!visible) return;
     setHost(settings.host);
     setPort(String(settings.port));
     setPassword(settings.password);
+    setFoundHubs([]);
     // İlk açılışta doğrudan kamera: StudioHub'ın QR'ını okutmak tek adım.
     if (!settings.host && !isWeb && !panelMode) setScanning(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -55,6 +60,38 @@ export function ConnectSheet({ visible, onClose }: { visible: boolean; onClose: 
     }
     await settings.save({ host: h.trim(), port: portNum, password: pw });
     obsClient.start({ host: h.trim(), port: portNum, password: pw });
+  };
+
+  const scanLan = async () => {
+    if (searching) return;
+    setSearching(true);
+    setFoundHubs([]);
+    try {
+      const hits = await discoverHubs({
+        lastHost: settings.hubHost || settings.host || host,
+        port: settings.hubPort || 4466,
+        token: settings.hubToken || undefined,
+      });
+      if (!hits.length) {
+        toast('Aynı ağda StudioHub bulunamadı. Bilgisayarda açık mı?', 'error');
+        return;
+      }
+      if (settings.hubToken) {
+        const hit = hits[0];
+        await settings.save({ host: hit.host, port: hit.obsPort, hubHost: hit.host, hubPort: hit.hubPort, hubName: hit.name });
+        setHost(hit.host);
+        setPort(String(hit.obsPort));
+        obsClient.start({ host: hit.host, port: hit.obsPort, password: settings.password });
+        hubClient.start({ url: hubUrl(hit.host, hit.hubPort), token: settings.hubToken, clientName: deviceName() });
+        toast(`${hit.name} bulundu (${hit.host})`);
+        onClose();
+      } else {
+        setFoundHubs(hits);
+        toast(`${hits.length} bilgisayar bulundu`);
+      }
+    } finally {
+      setSearching(false);
+    }
   };
 
   const statusText =
@@ -155,8 +192,36 @@ export function ConnectSheet({ visible, onClose }: { visible: boolean; onClose: 
           <Hint>Bu panel bağlantı bilgilerini StudioHub'dan alır. Ayarları StudioHub penceresinden değiştirebilirsin.</Hint>
         ) : !isWeb ? (
           <>
-            <Btn title="QR kodu okut" icon="qr-code" onPress={() => setScanning(true)} />
-            <Hint>StudioHub'ın QR kodu OBS'i ve bilgisayar eylemlerini birlikte bağlar. Yalnızca OBS için OBS'in kendi QR kodu da olur.</Hint>
+            <View style={styles.row}>
+              <Btn title="QR kodu okut" icon="qr-code" style={{ flex: 1 }} onPress={() => setScanning(true)} />
+              <Btn
+                title={searching ? 'Aranıyor…' : 'Ağda bul'}
+                icon="wifi"
+                variant="secondary"
+                disabled={searching}
+                onPress={() => void scanLan()}
+              />
+            </View>
+            <Hint>
+              {paired
+                ? 'Bilgisayarın IP adresi değiştiyse "Ağda bul" QR okutmadan yeni adresi bulur.'
+                : 'StudioHub\'ın QR kodu OBS\'i ve bilgisayar eylemlerini birlikte bağlar. Yalnızca OBS için OBS\'in kendi QR kodu da olur.'}
+            </Hint>
+            {foundHubs.map((h) => (
+              <Pressable
+                key={h.host}
+                style={styles.statusRow}
+                onPress={() => {
+                  setHost(h.host);
+                  setPort(String(h.obsPort));
+                  toast(`${h.name} (${h.host}) seçildi; StudioHub için QR okutabilirsin`);
+                }}
+              >
+                <Ionicons name="desktop-outline" size={18} color={navy.accent} />
+                <Text style={styles.statusText}>{h.name} · {h.host}</Text>
+                <Text style={styles.link}>Seç</Text>
+              </Pressable>
+            ))}
           </>
         ) : null}
 
@@ -285,6 +350,12 @@ function QrScanner({
 
 export function SettingsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const s = useSettings();
+  const profiles = useDeck((d) => d.profiles);
+  const activeProfileId = useDeck((d) => d.activeProfileId);
+  const switchProfile = useDeck((d) => d.switchProfile);
+  const addProfile = useDeck((d) => d.addProfile);
+  const duplicateProfile = useDeck((d) => d.duplicateProfile);
+  const deleteProfile = useDeck((d) => d.deleteProfile);
   const replaceProfile = useDeck((d) => d.replaceProfile);
   const mutate = useDeck((d) => d.mutate);
   const setPage = useDeck((d) => d.setPage);
@@ -357,6 +428,71 @@ export function SettingsSheet({ visible, onClose }: { visible: boolean; onClose:
 
   return (
     <Sheet visible={visible} onClose={onClose} title="Ayarlar">
+      <Label>Profiller</Label>
+      <Hint>Yayın, ders ya da oyun için ayrı desteler tutup tek dokunuşla geçebilirsin.</Hint>
+      <View style={{ gap: 8 }}>
+        {profiles.map((pr) => {
+          const active = pr.id === activeProfileId;
+          return (
+            <View key={pr.id} style={[styles.statusRow, active && { borderColor: navy.accent }]}>
+              <Pressable
+                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                onPress={() => {
+                  switchProfile(pr.id!);
+                  toast(`"${pr.name}" profiline geçildi`);
+                  onClose();
+                }}
+              >
+                <Ionicons name={active ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={active ? navy.accent : navy.textMuted} />
+                <Text style={styles.statusText} numberOfLines={1}>{pr.name}</Text>
+                <Text style={styles.profMeta}>{pr.pages.length} sayfa</Text>
+              </Pressable>
+              <Pressable onPress={() => duplicateProfile(pr.id!)} hitSlop={8} accessibilityLabel="Profili çoğalt">
+                <Ionicons name="copy-outline" size={18} color={navy.textMuted} />
+              </Pressable>
+              {profiles.length > 1 ? (
+                <Pressable
+                  onPress={() =>
+                    Alert.alert('Profili sil', `"${pr.name}" profili silinecek.`, [
+                      { text: 'Vazgeç', style: 'cancel' },
+                      { text: 'Sil', style: 'destructive', onPress: () => deleteProfile(pr.id!) },
+                    ])
+                  }
+                  hitSlop={8}
+                  accessibilityLabel="Profili sil"
+                >
+                  <Ionicons name="trash-outline" size={18} color={navy.live} />
+                </Pressable>
+              ) : null}
+            </View>
+          );
+        })}
+      </View>
+
+      <Label>Hazır deste ekle</Label>
+      <View style={{ gap: 8 }}>
+        {DECK_PRESETS.map((preset) => (
+          <Pressable
+            key={preset.id}
+            style={({ pressed }) => [styles.presetRow, pressed && { opacity: 0.75 }]}
+            onPress={() => {
+              addProfile(preset.create());
+              toast(`"${preset.name}" profili eklendi`);
+              onClose();
+            }}
+          >
+            <View style={styles.presetIcon}>
+              <Ionicons name={preset.icon as any} size={20} color={navy.accent} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.helpTitle}>{preset.name}</Text>
+              <Hint>{preset.description}</Hint>
+            </View>
+            <Ionicons name="add-circle-outline" size={22} color={navy.accent} />
+          </Pressable>
+        ))}
+      </View>
+
       {!panelMode ? (
         <>
           <Label>Bilgisayar</Label>
@@ -423,7 +559,7 @@ export function SettingsSheet({ visible, onClose }: { visible: boolean; onClose:
         icon="refresh"
         variant="danger"
         onPress={() =>
-          Alert.alert('Varsayılana dön', 'Tüm sayfalar ve butonlar silinip varsayılan deste yüklenecek.', [
+          Alert.alert('Varsayılana dön', 'Aktif profildeki tüm sayfalar ve butonlar silinip varsayılan deste yüklenecek.', [
             { text: 'Vazgeç', style: 'cancel' },
             {
               text: 'Sıfırla',
@@ -449,13 +585,33 @@ export function PageSheet({ visible, onClose }: { visible: boolean; onClose: () 
   const page = profile.pages.find((p) => p.id === pageId);
   if (!page) return null;
   const idx = profile.pages.indexOf(page);
+  const currentIcon = pageIcon(page, profile, idx);
   const set = (patch: Partial<typeof page>) => mutate((p) => updatePage(p, page.id, (pg) => ({ ...pg, ...patch })));
 
   return (
     <Sheet visible={visible} onClose={onClose} title="Sayfa ayarları">
       <Field label="Sayfa adı" value={page.name} onChangeText={(name) => set({ name })} maxLength={24} />
+      <Label>Sekme simgesi</Label>
+      <View style={styles.iconGrid}>
+        {PAGE_ICONS.map((ic) => {
+          const sel = currentIcon === ic;
+          return sel ? (
+            <Pressable key={ic} onPress={() => set({ icon: ic })} accessibilityLabel={ic} accessibilityState={{ selected: true }}>
+              {({ pressed }) => (
+                <Keycap color={navy.primary} pressed={pressed} height={3} radius={11} ring={navy.accent} style={{ width: 44, height: 44 }} faceStyle={styles.iconCenter}>
+                  <Ionicons name={ic as any} size={20} color="#fff" />
+                </Keycap>
+              )}
+            </Pressable>
+          ) : (
+            <Pressable key={ic} onPress={() => set({ icon: ic })} accessibilityLabel={ic} style={({ pressed }) => [styles.iconCell, pressed && { opacity: 0.6 }]}>
+              <Ionicons name={ic as any} size={20} color={navy.textMuted} />
+            </Pressable>
+          );
+        })}
+      </View>
       {page.kind === 'mixer' ? (
-        <Hint>Mikser OBS'teki ses kaynaklarını kendiliğinden gösterir; ızgara ayarı yok.</Hint>
+        <Hint>Mikser OBS ve Windows ses kaynaklarını kendiliğinden gösterir; ızgara ayarı yok.</Hint>
       ) : (
         <>
           <Stepper label="Sütun" value={page.cols} min={1} max={8} onChange={(cols) => set({ cols })} />
@@ -517,6 +673,40 @@ const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   statusText: { color: navy.text, fontSize: 15, flex: 1, fontFamily: font.medium },
   statusLabel: { color: navy.textMuted, fontSize: 14, fontFamily: font.semi, width: 74 },
+  profMeta: { color: navy.textMuted, fontSize: 12.5, fontFamily: font.medium },
+  presetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: navy.well,
+    borderWidth: 1,
+    borderColor: navy.glassEdge,
+    padding: space.md,
+    borderRadius: radius.md,
+  },
+  presetIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: navy.surfaceHigh,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  iconCenter: { alignItems: 'center', justifyContent: 'center' },
+  iconCell: {
+    width: 44,
+    height: 44,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: navy.well,
+    borderWidth: 1,
+    borderTopColor: 'rgba(0,0,0,0.7)',
+    borderLeftColor: 'rgba(0,0,0,0.5)',
+    borderRightColor: navy.bevelLight,
+    borderBottomColor: navy.bevelLight,
+  },
   link: { color: navy.accent, fontSize: 14, fontFamily: font.semi },
   passRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   eye: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

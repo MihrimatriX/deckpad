@@ -241,7 +241,60 @@ public class HostTests(HostFixture f) : IClassFixture<HostFixture>
         var r = await f.Http.SendAsync(Api(HttpMethod.Post, "/api/firewall"));
         var o = JsonNode.Parse(await r.Content.ReadAsStringAsync())!;
         Assert.True(o["firewall"]!.GetValue<bool>());
-        Assert.Contains(f.Platform.Elevated, e => e.FirewallTcp.SequenceEqual(new[] { f.Port }));
+        Assert.Contains(f.Platform.Elevated, e => e.FirewallTcp.SequenceEqual(new[] { f.Port, f.Host.Settings.ObsWebSocketPort }));
+    }
+
+    [Fact]
+    public async Task DiscoverReturnsFingerprintWithoutToken()
+    {
+        var r = await f.Http.GetAsync("/discover");
+        r.EnsureSuccessStatusCode();
+        var text = await r.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("test-token-123", text);
+        var o = JsonNode.Parse(text)!;
+        Assert.Equal("studiohub", o["app"]!.GetValue<string>());
+        Assert.Equal(f.Port, o["hubPort"]!.GetValue<int>());
+        Assert.Equal(HubHost.TokenFingerprint("test-token-123"), o["id"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task VolumeGetDoesNotPolluteLastAction()
+    {
+        using var ws = await f.Connect();
+        await Send(ws, new { t = "hello", token = "test-token-123", name = "SesTesti", app = "deckpad" });
+        await Receive(ws);
+
+        await Send(ws, new { t = "run", id = 11, action = new { op = "volume", mode = "get" } });
+        var res = await Receive(ws);
+        Assert.True(res!["ok"]!.GetValue<bool>());
+
+        var clients = JsonNode.Parse(await (await f.Http.SendAsync(Api(HttpMethod.Get, "/api/status"))).Content.ReadAsStringAsync())!["clients"]!.AsArray();
+        var me = clients.First(c => c!["name"]!.GetValue<string>() == "SesTesti");
+        Assert.Null(me!["lastAction"]);
+    }
+
+    [Fact]
+    public async Task ExternalVolumeChangeIsPushedToClients()
+    {
+        f.Host.Helper.VolumePollInterval = TimeSpan.FromMilliseconds(50);
+        try
+        {
+            using var ws = await f.Connect();
+            await Send(ws, new { t = "hello", token = "test-token-123", name = "PushTest", app = "deckpad" });
+            await Receive(ws);
+            await Send(ws, new { t = "run", id = 1, action = new { op = "volume", mode = "set", value = 55 } });
+            await Receive(ws);
+
+            f.Pc.SetVolumeExternal(72, false);
+            var msg = await Receive(ws, 2000);
+            Assert.Equal("volumeChanged", msg!["t"]!.GetValue<string>());
+            Assert.Equal(72, msg["level"]!.GetValue<int>());
+            Assert.False(msg["muted"]!.GetValue<bool>());
+        }
+        finally
+        {
+            f.Host.Helper.VolumePollInterval = TimeSpan.FromMilliseconds(1500);
+        }
     }
 }
 

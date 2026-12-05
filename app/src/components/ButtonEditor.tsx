@@ -3,11 +3,11 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ACTION_META, ICONS, actionIncomplete, describeAction } from '../deck/actions';
 import type { DeckAction, DeckButton } from '../deck/model';
-import { duplicateButton, removeButton, upsertButton, useDeck } from '../deck/store';
+import { duplicateButton, removeButton, transferButton, upsertButton, useDeck } from '../deck/store';
 import { font, buttonColors, navy, radius, space } from '../theme';
 import { ActionEditor } from './ActionEditor';
 import { DeckButtonView } from './DeckButtonView';
-import { Btn, Field, Hint, Keycap, Label, Sheet, ToggleRow } from './ui';
+import { Btn, Field, Hint, Keycap, Label, Sheet, ToggleRow, toast } from './ui';
 
 export function ButtonEditor({
   pageId,
@@ -23,25 +23,33 @@ export function ButtonEditor({
   const mutate = useDeck((s) => s.mutate);
   const pages = useDeck((s) => s.profile.pages);
   const [draft, setDraft] = useState<DeckButton | null>(button);
-  const [actionEdit, setActionEdit] = useState<{ index: number; action: DeckAction | null } | null>(null);
+  const [actionEdit, setActionEdit] = useState<{ target: 'short' | 'long'; index: number; action: DeckAction | null } | null>(null);
 
   useEffect(() => setDraft(button), [button]);
   if (!draft) return null;
 
   const set = (patch: Partial<DeckButton>) => setDraft({ ...draft, ...patch });
   const pageName = (id: string) => pages.find((p) => p.id === id)?.name ?? '?';
+  const otherPages = pages.filter((p) => p.id !== pageId && p.kind !== 'mixer');
+  const longActions = draft.longPressActions ?? [];
 
   const save = () => {
-    mutate((p) => upsertButton(p, pageId, draft));
+    const cleaned: DeckButton = {
+      ...draft,
+      longPressActions: draft.confirm ? undefined : longActions.length ? longActions : undefined,
+    };
+    mutate((p) => upsertButton(p, pageId, cleaned));
     onClose();
   };
 
-  const moveAction = (i: number, dir: -1 | 1) => {
+  const moveAction = (target: 'short' | 'long', i: number, dir: -1 | 1) => {
+    const list = target === 'short' ? draft.actions : longActions;
     const j = i + dir;
-    if (j < 0 || j >= draft.actions.length) return;
-    const actions = [...draft.actions];
-    [actions[i], actions[j]] = [actions[j], actions[i]];
-    set({ actions });
+    if (j < 0 || j >= list.length) return;
+    const next = [...list];
+    [next[i], next[j]] = [next[j], next[i]];
+    if (target === 'short') set({ actions: next });
+    else set({ longPressActions: next });
   };
 
   return (
@@ -125,20 +133,51 @@ export function ButtonEditor({
               <View key={i} style={styles.actionRow}>
                 <Text style={styles.actionIndex}>{i + 1}</Text>
                 <Ionicons name={ACTION_META[a.type].icon as any} size={18} color={navy.accent} />
-                <Pressable style={{ flex: 1 }} onPress={() => setActionEdit({ index: i, action: a })}>
+                <Pressable style={{ flex: 1 }} onPress={() => setActionEdit({ target: 'short', index: i, action: a })}>
                   <Text style={styles.actionText} numberOfLines={2}>
                     {describeAction(a, pageName)}
                   </Text>
                   {actionIncomplete(a) ? <Text style={styles.warn}>Ayarlanması gerekiyor</Text> : null}
                 </Pressable>
                 <View style={styles.actionBtns}>
-                  <SmallIcon icon="chevron-up" onPress={() => moveAction(i, -1)} disabled={i === 0} />
-                  <SmallIcon icon="chevron-down" onPress={() => moveAction(i, 1)} disabled={i === draft.actions.length - 1} />
+                  <SmallIcon icon="chevron-up" onPress={() => moveAction('short', i, -1)} disabled={i === 0} />
+                  <SmallIcon icon="chevron-down" onPress={() => moveAction('short', i, 1)} disabled={i === draft.actions.length - 1} />
                   <SmallIcon icon="close" onPress={() => set({ actions: draft.actions.filter((_, j) => j !== i) })} />
                 </View>
               </View>
             ))}
-            <Btn title="Eylem ekle" icon="add" variant="secondary" onPress={() => setActionEdit({ index: -1, action: null })} />
+            <Btn title="Eylem ekle" icon="add" variant="secondary" onPress={() => setActionEdit({ target: 'short', index: -1, action: null })} />
+
+            {!draft.confirm ? (
+              <>
+                <View style={styles.sectionHead}>
+                  <Label>Uzun basış eylemi (isteğe bağlı)</Label>
+                  {longActions.length ? <Text style={styles.count}>{longActions.length}</Text> : null}
+                </View>
+                {longActions.length === 0 ? (
+                  <Hint>Aynı tuşta ikinci bir iş: kısa dokununca üstteki, 0,5 sn basılı tutunca buradaki çalışır.</Hint>
+                ) : (
+                  longActions.map((a, i) => (
+                    <View key={i} style={styles.actionRow}>
+                      <Text style={styles.actionIndex}>{i + 1}</Text>
+                      <Ionicons name={ACTION_META[a.type].icon as any} size={18} color={navy.accent} />
+                      <Pressable style={{ flex: 1 }} onPress={() => setActionEdit({ target: 'long', index: i, action: a })}>
+                        <Text style={styles.actionText} numberOfLines={2}>
+                          {describeAction(a, pageName)}
+                        </Text>
+                        {actionIncomplete(a) ? <Text style={styles.warn}>Ayarlanması gerekiyor</Text> : null}
+                      </Pressable>
+                      <View style={styles.actionBtns}>
+                        <SmallIcon icon="chevron-up" onPress={() => moveAction('long', i, -1)} disabled={i === 0} />
+                        <SmallIcon icon="chevron-down" onPress={() => moveAction('long', i, 1)} disabled={i === longActions.length - 1} />
+                        <SmallIcon icon="close" onPress={() => set({ longPressActions: longActions.filter((_, j) => j !== i) })} />
+                      </View>
+                    </View>
+                  ))
+                )}
+                <Btn title="Uzun basış eylemi ekle" icon="add" variant="secondary" onPress={() => setActionEdit({ target: 'long', index: -1, action: null })} />
+              </>
+            ) : null}
 
             <ToggleRow
               label="Basılı tutarak çalıştır"
@@ -152,6 +191,29 @@ export function ButtonEditor({
               value={draft.showState !== false}
               onChange={(v) => set({ showState: v })}
             />
+
+            {!isNew && otherPages.length ? (
+              <>
+                <View style={styles.sectionHead}>
+                  <Label>Başka sayfaya taşı</Label>
+                </View>
+                <View style={styles.colorRow}>
+                  {otherPages.map((pg) => (
+                    <Btn
+                      key={pg.id}
+                      title={pg.name}
+                      icon="arrow-forward"
+                      variant="secondary"
+                      onPress={() => {
+                        mutate((p) => transferButton(p, pageId, draft.id, pg.id, false));
+                        toast(`"${pg.name}" sayfasına taşındı`);
+                        onClose();
+                      }}
+                    />
+                  ))}
+                </View>
+              </>
+            ) : null}
           </>
         ) : null}
       </Sheet>
@@ -162,6 +224,14 @@ export function ButtonEditor({
         onClose={() => setActionEdit(null)}
         onDone={(a) => {
           if (!actionEdit) return;
+          if (actionEdit.target === 'long') {
+            const next = [...longActions];
+            if (actionEdit.index < 0) next.push(a);
+            else next[actionEdit.index] = a;
+            setDraft({ ...draft, longPressActions: next });
+            setActionEdit(null);
+            return;
+          }
           const actions = [...draft.actions];
           if (actionEdit.index < 0) actions.push(a);
           else actions[actionEdit.index] = a;
@@ -188,7 +258,13 @@ function suggestLabel(a: DeckAction): string {
     case 'media':
       return a.input;
     case 'transition':
+    case 'profile':
+    case 'sceneCollection':
       return a.name;
+    case 'pcFocus':
+      return a.query;
+    case 'pcAppAudio':
+      return a.app;
     default:
       return ACTION_META[a.type].label;
   }

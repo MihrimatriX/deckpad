@@ -44,7 +44,58 @@ public sealed class FakePc : IPcPlatform
         return Task.FromResult((_level, _muted));
     }
 
+    public List<WindowInfo> Windows { get; } =
+    [
+        new("POWERPNT", "Oyun Tasarımı Ders 4 - PowerPoint"),
+        new("Unity", "DeckPadDemo - Unity 6"),
+        new("chrome", "YouTube Studio - Google Chrome"),
+    ];
+
+    public Dictionary<string, AppAudioInfo> Apps { get; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Spotify"] = new("Spotify", "Spotify", 65, false),
+        ["Discord"] = new("Discord", "Discord", 80, false),
+        ["chrome"] = new("chrome", "Chrome", 100, false),
+    };
+
+    public void SetVolumeExternal(int level, bool muted)
+    {
+        _level = level;
+        _muted = muted;
+    }
+
     public Task<string> SlideAsync(SlideCommand cmd) { Log("slide " + cmd); return Task.FromResult("Ön plandaki pencere"); }
+
+    public Task<IReadOnlyList<WindowInfo>> ListWindowsAsync() => Task.FromResult<IReadOnlyList<WindowInfo>>(Windows.ToList());
+
+    public Task<string?> FocusWindowAsync(string query)
+    {
+        var w = Windows.FirstOrDefault(x => x.Process.Contains(query, StringComparison.OrdinalIgnoreCase) || x.Title.Contains(query, StringComparison.OrdinalIgnoreCase));
+        Log($"focus {query} -> {w?.Title ?? "(yok)"}");
+        return Task.FromResult(w?.Title);
+    }
+
+    public Task<IReadOnlyList<AppAudioInfo>> ListAppAudioAsync() => Task.FromResult<IReadOnlyList<AppAudioInfo>>(Apps.Values.ToList());
+
+    public Task<AppAudioInfo?> SetAppAudioAsync(string app, AppAudioCommand cmd, int? value)
+    {
+        if (!Apps.TryGetValue(app, out var cur)) return Task.FromResult<AppAudioInfo?>(null);
+        var level = cur.Level;
+        var muted = cur.Muted;
+        switch (cmd)
+        {
+            case AppAudioCommand.Set: level = Math.Clamp(value ?? 50, 0, 100); muted = false; break;
+            case AppAudioCommand.Up: level = Math.Min(100, level + (value ?? 5)); muted = false; break;
+            case AppAudioCommand.Down: level = Math.Max(0, level - (value ?? 5)); break;
+            case AppAudioCommand.Mute: muted = true; break;
+            case AppAudioCommand.Unmute: muted = false; break;
+            case AppAudioCommand.ToggleMute: muted = !muted; break;
+        }
+        var next = cur with { Level = level, Muted = muted };
+        Apps[app] = next;
+        Log($"appAudio {app} {cmd} {value} -> {level} muted={muted}");
+        return Task.FromResult<AppAudioInfo?>(next);
+    }
 }
 
 public sealed class FakePlatform : IHubPlatform

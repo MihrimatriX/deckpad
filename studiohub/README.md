@@ -7,18 +7,18 @@ DeckPad'in Windows tarafı. Tek uygulama, üç iş:
 
 | İş | Ne yapar |
 |---|---|
-| **DeckPad yardımcısı** | Telefondaki DeckPad tuşlarıyla bilgisayarda kısayol, PowerPoint/slayt, medya, Windows ses düzeyi, uygulama ve web sayfası açma |
+| **DeckPad yardımcısı** | Telefondaki DeckPad tuşlarıyla bilgisayarda kısayol, PowerPoint/slayt, pencereye odaklanma, medya, Windows ana ve uygulama bazlı ses düzeyi, uygulama ve web sayfası açma |
 | **DeckPad masaüstü** | Aynı tuş düzeni bilgisayar penceresinde ve OBS'in içinde panel olarak |
 | **OBS'i hazırla** | WebSocket'i açar, DeckPad panelini ve kurulum betiğini OBS'e ekler |
 
 ## Kurulum
 
-1. Deponun kökünde `.\scripts\kur.ps1`. Paneli derler, StudioHub'ı `C:\Apps\StudioHub`'a yayınlar (`-Target` ile değişir), Başlat menüsüne ekler, Windows ile başlatır ve açar. .NET kurulumu gerekmez.
+1. Deponun kökünde `.\scripts\kur.ps1`. Paneli derler, StudioHub'ı `C:\Apps\StudioHub`'a yayınlar (`-Target` ile değişir), Başlat menüsüne ekler ve açar. Windows açılışında başlaması için StudioHub içindeki **Windows ile başlat** anahtarını aç. .NET kurulumu gerekmez.
    - Windows SmartScreen "Windows bilgisayarınızı korudu" derse **Ek bilgi › Yine de çalıştır**. (Uygulama imzasız olduğu için çıkar.)
    - Güvenlik duvarı izin sorarsa **Özel ağlar**'ı işaretleyip izin ver.
 2. Açılan pencerede:
    - **OBS'i hazırla**: OBS kapalıyken bas, sonra **OBS'i aç**.
-   - **Güvenlik duvarı › İzin ver**: Telefonlar bağlanamıyorsa. Kural yalnızca aynı yerel ağdaki cihazlara izin verir.
+   - **Güvenlik duvarı › İzin ver**: Telefonlar bağlanamıyorsa. Kural hem StudioHub (4466) hem OBS WebSocket (4455) portunu yalnızca aynı yerel ağa açar.
 3. Telefonda DeckPad › **QR kodu okut** ile ekrandaki kodu okut.
 
 Pencereyi kapatınca StudioHub tepside çalışmaya devam eder (telefonlar bağlı kalır). Kapatmak için tepsi simgesi › **Çıkış**.

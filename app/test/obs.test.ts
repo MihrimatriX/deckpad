@@ -188,13 +188,73 @@ describe('DeckPad ↔ OBS', () => {
     );
   });
 
-  test('bildirim: yazıyı OBS\'e yazar, süre bitince siler', async () => {
+  test('bildirim: tuşu kilitlemeden yazar, üst üste gelince eski temizleyiciyi iptal eder ve anlık sorar', async () => {
     obs.log = [];
-    assert.deepEqual(await runButton(btn([{ type: 'notify', text: 'Merhaba', seconds: 0.2 }]), ctx), []);
+    const t0 = Date.now();
+    assert.deepEqual(await runButton(btn([{ type: 'notify', text: 'İlk', seconds: 0.12 }]), ctx), []);
+    assert.ok(Date.now() - t0 < 80, 'bildirim tuşu kilitlemez');
+    await new Promise((r) => setTimeout(r, 60));
+    // İkinci bildirim birincinin temizleyicisini iptal etmeli.
+    assert.deepEqual(await runButton(btn([{ type: 'notify', text: 'İkinci', seconds: 0.25 }]), ctx), []);
+    await new Promise((r) => setTimeout(r, 100));
     assert.deepEqual(
-      obs.log.map((l) => [l.type, l.data?.inputName, l.data?.inputSettings?.text]),
-      [['SetInputSettings', 'Bildirim', 'Merhaba'], ['Sleep', undefined, undefined], ['SetInputSettings', 'Bildirim', '']],
+      obs.log.map((l) => l.data?.inputSettings?.text),
+      ['İlk', 'İkinci'],
+      'ilk zamanlayıcı ikincisini erken silmedi',
     );
+    await waitFor(() => obs.log.length === 3 && obs.log[2].data?.inputSettings?.text === '', 1000);
+
+    // "Basınca yazı sor" kipi
+    obs.log = [];
+    await runButton(btn([{ type: 'notify', text: '', seconds: 0.1, prompt: true }]), {
+      ...ctx,
+      promptText: async () => 'Canlı mesaj',
+    });
+    assert.equal(obs.log[0]?.data?.inputSettings?.text, 'Canlı mesaj');
+    await waitFor(() => obs.log.length === 2 && obs.log[1].data?.inputSettings?.text === '', 1000);
+  });
+
+  test('yeni OBS eylemleri: göreceli ses (±dB), monitörleme, profil, koleksiyon, ekran görüntüsü', async () => {
+    obs.log = [];
+    await obsClient.setInputVolumeDb('Mic/Aux', -10);
+    await waitFor(() => useObs.getState().volumes['Mic/Aux'] === -10);
+    const stepUp = btn([{ type: 'volumeStep', input: '$mic1', deltaDb: 3 }]);
+    assert.deepEqual(await runButton(stepUp, ctx), []);
+    await waitFor(() => useObs.getState().volumes['Mic/Aux'] === -7);
+    assert.equal(buttonState(stepUp, useObs.getState()).sub, '-7 dB');
+
+    const mon = btn([{ type: 'monitor', input: '$mic1', mode: 'toggle' }]);
+    assert.equal(buttonState(mon, useObs.getState()).active, false);
+    assert.deepEqual(await runButton(mon, ctx), []);
+    await waitFor(() => useObs.getState().monitors['Mic/Aux'] === 'OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT');
+    assert.equal(buttonState(mon, useObs.getState()).sub, 'MONİTÖR');
+
+    const prof = btn([{ type: 'profile', name: 'Kayıt' }]);
+    assert.deepEqual(await runButton(prof, ctx), []);
+    await waitFor(() => useObs.getState().currentProfile === 'Kayıt');
+    assert.equal(buttonState(prof, useObs.getState()).sub, 'SEÇİLİ');
+
+    const col = btn([{ type: 'sceneCollection', name: 'Ders' }]);
+    assert.deepEqual(await runButton(col, ctx), []);
+    await waitFor(() => useObs.getState().currentSceneCollection === 'Ders');
+    assert.equal(buttonState(col, useObs.getState()).sub, 'SEÇİLİ');
+
+    obs.log = [];
+    assert.deepEqual(await runButton(btn([{ type: 'screenshot' }]), ctx), []);
+    const shot = obs.log.find((l) => l.type === 'SaveSourceScreenshot');
+    assert.ok(shot, 'SaveSourceScreenshot gönderildi');
+    assert.match(shot!.data.imageFilePath, /^\/tmp\/obs-kayit\/deckpad-.*\.png$/);
+  });
+
+  test('çift eylem: kısa basış ve uzun basış ayrı çalışır', async () => {
+    obs.log = [];
+    const dual = btn([{ type: 'scene', scene: 'Oyun' }], {
+      longPressActions: [{ type: 'scene', scene: 'Kamera' }],
+    });
+    assert.deepEqual(await runButton(dual, ctx), []);
+    await waitFor(() => useObs.getState().programScene === 'Oyun');
+    assert.deepEqual(await runButton(dual, ctx, { longPress: true }), []);
+    await waitFor(() => useObs.getState().programScene === 'Kamera');
   });
 
   test('geçiş ve süre, studio mode', async () => {
@@ -361,4 +421,74 @@ test('ölçer: tepe göstergesi yavaş düşer, çubuk -60 dB ile 0 arası', () 
   assert.equal(meterPos(0), 1);
   assert.equal(meterPos(-30), 0.5);
   assert.equal(nextMeter(undefined, [[0.1, 0.1], [0.1, 0.1], [0.1, 0.1]], 0).length, 2, 'en çok iki kanal');
+});
+
+test('akıllı tuşlar: geri sayım ve sayaç yerelde çalışır, OBS yazıcısını besler, uzun basış sıfırlar', async () => {
+  const { clearWidgets, formatClock, setWidgetObsWriter, tickTimers, useWidgets, widgetButtonState } = await import('../src/deck/widgets');
+  clearWidgets();
+  const written: [string, string][] = [];
+  setWidgetObsWriter((src, txt) => written.push([src, txt]));
+  try {
+    assert.equal(formatClock(300_000), '05:00');
+    assert.equal(formatClock(3_661_000), '1:01:01');
+
+    const timerBtn: DeckButton = {
+      id: 'tm1',
+      label: 'Ara',
+      color: '#000',
+      actions: [{ type: 'timer', mode: 'countdown', seconds: 10, obsSource: 'Bildirim', format: 'Ara: {t}', doneText: '' }],
+    };
+    assert.equal(widgetButtonState(timerBtn, useWidgets.getState())?.sub, '00:10');
+    await runButton(timerBtn, ctx);
+    assert.equal(written.at(-1)?.[1], 'Ara: 00:10');
+    const t0 = useWidgets.getState().timers.tm1.lastTickAt!;
+    tickTimers(t0 + 4000);
+    assert.equal(widgetButtonState(timerBtn, useWidgets.getState())?.sub, '00:06');
+    assert.equal(widgetButtonState(timerBtn, useWidgets.getState())?.tone, 'live', 'son 10 sn kırmızı');
+    tickTimers(t0 + 11000);
+    assert.equal(widgetButtonState(timerBtn, useWidgets.getState())?.sub, 'BİTTİ');
+    assert.equal(written.at(-1)?.[1], '', 'bitince doneText yazılır');
+    await runButton(timerBtn, ctx, { longPress: true });
+    assert.equal(useWidgets.getState().timers.tm1, undefined);
+
+    const cntBtn: DeckButton = {
+      id: 'c1',
+      label: 'Sayaç',
+      color: '#000',
+      actions: [{ type: 'counter', step: 1, obsSource: 'Bildirim', format: 'Ölüm: {n}' }],
+    };
+    await runButton(cntBtn, ctx);
+    await runButton(cntBtn, ctx);
+    assert.equal(widgetButtonState(cntBtn, useWidgets.getState())?.sub, '2');
+    assert.equal(written.at(-1)?.[1], 'Ölüm: 2');
+    await runButton(cntBtn, ctx, { longPress: true });
+    assert.equal(widgetButtonState(cntBtn, useWidgets.getState())?.sub, '0');
+    assert.equal(written.at(-1)?.[1], 'Ölüm: 0');
+  } finally {
+    setWidgetObsWriter(null);
+    clearWidgets();
+  }
+});
+
+test('ops & hazır desteler: removePage autoSfxPageId temizler, transferButton taşır, hazır desteler geçerli', async () => {
+  const { removePage, transferButton } = await import('../src/deck/ops');
+  const { DECK_PRESETS } = await import('../src/deck/presets');
+
+  const p = defaultProfile();
+  const sfxId = p.autoSfxPageId!;
+  assert.equal(removePage(p, sfxId).autoSfxPageId, undefined, 'Efektler silinince autoSfxPageId temizlenir');
+
+  const homeId = p.pages[0].id;
+  const pcId = p.pages[4].id;
+  const firstBtn = p.pages[0].buttons[0];
+  const moved = transferButton(p, homeId, firstBtn.id, pcId, false);
+  assert.equal(moved.pages[0].buttons.some((b) => b.id === firstBtn.id), false);
+  assert.equal(moved.pages[4].buttons.some((b) => b.id === firstBtn.id), true);
+
+  assert.equal(DECK_PRESETS.length, 3);
+  for (const preset of DECK_PRESETS) {
+    const prof = validateProfile(JSON.parse(JSON.stringify(preset.create())));
+    assert.ok(prof.id);
+    assert.ok(prof.pages.length >= 3 && prof.pages.length <= 5, `${preset.id} en çok 5 sekme`);
+  }
 });

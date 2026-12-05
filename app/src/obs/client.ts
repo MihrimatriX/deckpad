@@ -1,7 +1,8 @@
 import OBSWebSocket, { EventSubscription } from 'obs-websocket-js/json';
 import { initialObsState, itemKey, filterKey, setObs, useObs, type ObsStats } from './store';
 import { applyMeters, clearMeters } from './meters';
-import { isSpecialToken, SPECIAL_INPUTS } from '../deck/model';
+import { isSpecialToken, OBS_NAMES, SPECIAL_INPUTS } from '../deck/model';
+import { setWidgetObsWriter } from '../deck/widgets';
 
 export interface ObsConfig {
   host: string;
@@ -34,6 +35,9 @@ class ObsController {
   private pollTimer?: ReturnType<typeof setInterval>;
   private pollTick = 0;
   private lastStreamBytes?: { bytes: number; at: number };
+  /** Üst üste gelen bildirimlerde önceki temizleme zamanlayıcısını iptal eder. */
+  private notifyGen = 0;
+  private notifyTimer?: ReturnType<typeof setTimeout>;
   /** `${sahne}::${kaynak}` -> sceneItemId */
   private itemIds = new Map<string, number>();
   /** `${sahne}::${sceneItemId}` -> kaynak adı */
@@ -41,6 +45,11 @@ class ObsController {
 
   constructor() {
     this.bindEvents();
+    // Akıllı tuşların (geri sayım, sayaç) OBS metin kaynaklarını canlı güncellemesi için.
+    setWidgetObsWriter((source, text) => {
+      if (!this.connected) return;
+      void this.call('SetInputSettings', { inputName: source, inputSettings: { text } }).catch(() => {});
+    });
   }
 
   get connected() {
@@ -59,10 +68,30 @@ class ObsController {
     this.running = false;
     this.gen++;
     clearTimeout(this.retryTimer);
+    clearTimeout(this.notifyTimer);
+    this.notifyGen++;
     this.stopPolling();
     await this.obs.disconnect().catch(() => {});
     clearMeters();
     setObs({ ...initialObsState });
+  }
+
+  /**
+   * "Bildirim" metin kaynağını anında yazar ve süre bitince temizler.
+   * Önceki batch+Sleep yönteminin aksine tuşu kilitlemez; üst üste iki bildirimde ilki ikincisini erken silmez.
+   */
+  async showNotification(text: string, seconds: number) {
+    const myGen = ++this.notifyGen;
+    clearTimeout(this.notifyTimer);
+    await this.call('SetInputSettings', { inputName: OBS_NAMES.notify, inputSettings: { text } });
+    const ms = Math.max(0, Math.min(seconds, 60)) * 1000;
+    if (ms > 0) {
+      this.notifyTimer = setTimeout(() => {
+        if (myGen !== this.notifyGen || !this.connected) return;
+        void this.call('SetInputSettings', { inputName: OBS_NAMES.notify, inputSettings: { text: '' } }).catch(() => {});
+      }, ms);
+      if (typeof (this.notifyTimer as any).unref === 'function') (this.notifyTimer as any).unref();
+    }
   }
 
   /** Her bağlanma denemesine numara verir; eski denemelerin sonuçları yok sayılır. */
@@ -198,6 +227,9 @@ class ObsController {
     o.on('InputVolumeChanged', (e) =>
       setObs((s) => ({ volumes: { ...s.volumes, [e.inputName]: e.inputVolumeDb } })),
     );
+    (o as any).on('InputAudioMonitorTypeChanged', (e: any) =>
+      setObs((s) => ({ monitors: { ...s.monitors, [e.inputName]: e.monitorType } })),
+    );
     o.on('InputCreated', () => void this.syncInputs());
     o.on('InputRemoved', () => void this.syncInputs());
     o.on('InputNameChanged', () => {
@@ -228,6 +260,15 @@ class ObsController {
     );
     o.on('VirtualcamStateChanged', (e) => setObs({ virtualCam: e.outputActive }));
     o.on('CurrentSceneTransitionChanged', (e) => setObs({ currentTransition: e.transitionName }));
+    o.on('CurrentProfileChanged', (e) => setObs({ currentProfile: e.profileName }));
+    o.on('ProfileListChanged', (e) => setObs({ profiles: e.profiles }));
+    o.on('CurrentSceneCollectionChanged', (e) => {
+      this.itemIds.clear();
+      this.itemNames.clear();
+      setObs({ currentSceneCollection: e.sceneCollectionName });
+      void this.syncAll().catch(() => {});
+    });
+    o.on('SceneCollectionListChanged', (e) => setObs({ sceneCollections: e.sceneCollections }));
     o.on('SceneItemEnableStateChanged', (e) => {
       const source = this.itemNames.get(`${e.sceneName}::${e.sceneItemId}`);
       if (!source) return;
@@ -256,6 +297,8 @@ class ObsController {
         { requestType: 'GetReplayBufferStatus' },
         { requestType: 'GetVirtualCamStatus' },
         { requestType: 'GetSceneTransitionList' },
+        { requestType: 'GetProfileList' },
+        { requestType: 'GetSceneCollectionList' },
       ],
       false,
     );
@@ -268,6 +311,8 @@ class ObsController {
     const replay = d(5);
     const vcam = d(6);
     const trans = d(7);
+    const prof = d(8);
+    const col = d(9);
     setObs({
       obsVersion: version?.obsVersion,
       scenes: scenes ? sortScenes(scenes.scenes) : [],
@@ -284,6 +329,10 @@ class ObsController {
       virtualCam: !!vcam?.outputActive,
       transitions: trans ? trans.transitions.map((t: any) => t.transitionName) : [],
       currentTransition: trans?.currentSceneTransitionName ?? undefined,
+      profiles: prof?.profiles ?? [],
+      currentProfile: prof?.currentProfileName ?? undefined,
+      sceneCollections: col?.sceneCollections ?? [],
+      currentSceneCollection: col?.currentSceneCollectionName ?? undefined,
     });
     await this.syncInputs();
   }
@@ -311,19 +360,26 @@ class ObsController {
     mutes.forEach((r, i) => {
       if (r.requestStatus.result) muted[inputs[i].name] = r.responseData.inputMuted;
     });
-    // Düzey yalnız sesi olan kaynaklar için okunur (mikser sayfası).
+    // Düzey ve monitörleme yalnız sesi olan kaynaklar için okunur.
     const audio = Object.keys(muted);
     const vols = audio.length
       ? await this.batch(
-          audio.map((n) => ({ requestType: 'GetInputVolume', requestData: { inputName: n } })),
+          [
+            ...audio.map((n) => ({ requestType: 'GetInputVolume', requestData: { inputName: n } })),
+            ...audio.map((n) => ({ requestType: 'GetInputAudioMonitorType', requestData: { inputName: n } })),
+          ],
           false,
         )
       : [];
     const volumes: Record<string, number> = {};
-    vols.forEach((r, i) => {
-      if (r.requestStatus.result) volumes[audio[i]] = r.responseData.inputVolumeDb;
+    const monitors: Record<string, string> = {};
+    audio.forEach((n, i) => {
+      const vr = vols[i];
+      if (vr?.requestStatus.result) volumes[n] = vr.responseData.inputVolumeDb;
+      const mr = vols[audio.length + i];
+      if (mr?.requestStatus.result) monitors[n] = mr.responseData.monitorType;
     });
-    setObs({ inputs, specialInputs, muted, volumes });
+    setObs({ inputs, specialInputs, muted, volumes, monitors });
   }
 
   /** Mikser kaydırıcısı: kaynağın düzeyini dB olarak yazar. OBS InputVolumeChanged ile doğrular. */

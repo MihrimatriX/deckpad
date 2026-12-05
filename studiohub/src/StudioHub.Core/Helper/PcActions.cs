@@ -15,6 +15,8 @@ public sealed class PcAction
     [JsonPropertyName("mode")] public string? Mode { get; set; }
     [JsonPropertyName("value")] public int? Value { get; set; }
     [JsonPropertyName("dir")] public string? Dir { get; set; }
+    [JsonPropertyName("query")] public string? Query { get; set; }
+    [JsonPropertyName("app")] public string? App { get; set; }
 }
 
 public enum MediaKey { PlayPause, Next, Previous, Stop }
@@ -23,6 +25,14 @@ public enum MediaKey { PlayPause, Next, Previous, Stop }
 public enum VolumeCommand { Get, Set, Up, Down, Mute, Unmute, ToggleMute }
 
 public enum SlideCommand { Next, Previous, First, Last, Start, End, Black }
+
+public enum AppAudioCommand { Set, Up, Down, Mute, Unmute, ToggleMute }
+
+/// <summary>Bilgisayardaki görünür pencere bilgisi (pencere odaklama seçicisi için).</summary>
+public sealed record WindowInfo(string Process, string Title);
+
+/// <summary>Windows ses oturumu olan bir uygulamanın düzeyi (uygulama bazlı mikser için).</summary>
+public sealed record AppAudioInfo(string App, string Title, int Level, bool Muted);
 
 /// <summary>Windows'a özgü işler. Windows uygulaması gerçeğini, testler sahtesini verir.</summary>
 public interface IPcPlatform
@@ -36,6 +46,14 @@ public interface IPcPlatform
     Task<(int Level, bool Muted)> VolumeAsync(VolumeCommand cmd, int? value);
     /// <summary>PowerPoint gösterisi açıksa onu, değilse ön plandaki pencereyi kontrol eder.</summary>
     Task<string> SlideAsync(SlideCommand cmd);
+    /// <summary>Görünür pencereleri listeler.</summary>
+    Task<IReadOnlyList<WindowInfo>> ListWindowsAsync();
+    /// <summary>Süreç adı ya da başlığı eşleşen pencereyi öne getirir; bulunamazsa null.</summary>
+    Task<string?> FocusWindowAsync(string query);
+    /// <summary>Windows ses oturumu bulunan uygulamaları listeler.</summary>
+    Task<IReadOnlyList<AppAudioInfo>> ListAppAudioAsync();
+    /// <summary>Belirli bir uygulamanın ses düzeyini ya da sessiz durumunu değiştirir.</summary>
+    Task<AppAudioInfo?> SetAppAudioAsync(string app, AppAudioCommand cmd, int? value);
 }
 
 public sealed record ActionResult(bool Ok, string? Message = null, object? Data = null);
@@ -117,6 +135,44 @@ public sealed class PcActionDispatcher(IPcPlatform platform)
                         if (cmd == null) return Fail($"Bilinmeyen slayt komutu: {a.Dir}");
                         var where = await platform.SlideAsync(cmd.Value);
                         return new ActionResult(true, where);
+                    }
+                case "focus":
+                    {
+                        if (a.Mode == "list")
+                        {
+                            var list = await platform.ListWindowsAsync();
+                            return new ActionResult(true, null, new { windows = list.Select(w => new { process = w.Process, title = w.Title }) });
+                        }
+                        var q = a.Query?.Trim();
+                        if (string.IsNullOrEmpty(q)) return Fail("Odaklanılacak uygulama ya da pencere adı boş");
+                        if (q.Length > 120) return Fail("Arama metni en fazla 120 karakter olabilir");
+                        var matched = await platform.FocusWindowAsync(q);
+                        return matched != null ? new ActionResult(true, matched) : Fail($"Açık pencere bulunamadı: {q}");
+                    }
+                case "appAudio":
+                    {
+                        if (a.Mode == "list")
+                        {
+                            var list = await platform.ListAppAudioAsync();
+                            return new ActionResult(true, null, new { apps = list.Select(x => new { app = x.App, title = x.Title, level = x.Level, muted = x.Muted }) });
+                        }
+                        var app = a.App?.Trim();
+                        if (string.IsNullOrEmpty(app)) return Fail("Uygulama adı boş");
+                        var cmd = a.Mode switch
+                        {
+                            "set" => AppAudioCommand.Set,
+                            "up" => AppAudioCommand.Up,
+                            "down" => AppAudioCommand.Down,
+                            "mute" => AppAudioCommand.Mute,
+                            "unmute" => AppAudioCommand.Unmute,
+                            "toggleMute" => AppAudioCommand.ToggleMute,
+                            _ => (AppAudioCommand?)null,
+                        };
+                        if (cmd == null) return Fail($"Bilinmeyen uygulama sesi komutu: {a.Mode}");
+                        int? value = cmd == AppAudioCommand.Set ? Math.Clamp(a.Value ?? 50, 0, 100) : a.Value is int v ? Math.Clamp(v, 1, 50) : null;
+                        var res = await platform.SetAppAudioAsync(app, cmd.Value, value);
+                        if (res == null) return Fail($"Uygulama sesi bulunamadı: {app}");
+                        return new ActionResult(true, res.Muted ? "Sessiz" : $"%{res.Level}", new { app = res.App, title = res.Title, level = res.Level, muted = res.Muted });
                     }
                 default:
                     return Fail($"Bilinmeyen eylem: {a.Op}");

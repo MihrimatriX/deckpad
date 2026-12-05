@@ -42,9 +42,51 @@ export const removePage = (p: DeckProfile, pageId: string): DeckProfile => {
       buttons: pg.buttons.map((b) => ({
         ...b,
         actions: b.actions.map((a) => (a.type === 'page' && a.pageId === pageId ? { ...a, pageId: '' } : a)),
+        ...(b.longPressActions
+          ? {
+              longPressActions: b.longPressActions.map((a) => (a.type === 'page' && a.pageId === pageId ? { ...a, pageId: '' } : a)),
+            }
+          : {}),
       })),
     }));
-  return { ...p, pages, autoScenesPageId: p.autoScenesPageId === pageId ? undefined : p.autoScenesPageId };
+  return {
+    ...p,
+    pages,
+    autoScenesPageId: p.autoScenesPageId === pageId ? undefined : p.autoScenesPageId,
+    autoSfxPageId: p.autoSfxPageId === pageId ? undefined : p.autoSfxPageId,
+  };
+};
+
+/** Butonu (kopyalayarak veya taşıyarak) başka bir sayfaya aktarır. */
+export const transferButton = (
+  p: DeckProfile,
+  fromPageId: string,
+  buttonId: string,
+  toPageId: string,
+  copy = false,
+): DeckProfile => {
+  if (fromPageId === toPageId) return p;
+  const src = p.pages.find((pg) => pg.id === fromPageId);
+  const dst = p.pages.find((pg) => pg.id === toPageId);
+  if (!src || !dst || dst.kind === 'mixer') return p;
+  const btn = src.buttons.find((b) => b.id === buttonId);
+  if (!btn) return p;
+  const placed: DeckButton = copy
+    ? {
+        ...btn,
+        id: newId(),
+        actions: btn.actions.map((a) => ({ ...a })),
+        ...(btn.longPressActions ? { longPressActions: btn.longPressActions.map((a) => ({ ...a })) } : {}),
+      }
+    : btn;
+  return {
+    ...p,
+    pages: p.pages.map((pg) => {
+      if (pg.id === fromPageId && !copy) return { ...pg, buttons: pg.buttons.filter((b) => b.id !== buttonId) };
+      if (pg.id === toPageId) return { ...pg, buttons: [...pg.buttons, placed] };
+      return pg;
+    }),
+  };
 };
 
 export const movePage = (p: DeckProfile, pageId: string, dir: -1 | 1): DeckProfile => {
@@ -81,6 +123,7 @@ export function syncAutoButtons(
 /** İçe aktarılan JSON'u doğrular; bozuk alanları düzeltir. */
 export function validateProfile(raw: any): DeckProfile {
   if (!raw || !Array.isArray(raw.pages) || !raw.pages.length) throw new Error('Geçersiz deste dosyası');
+  const cleanActions = (arr: any) => (Array.isArray(arr) ? arr.filter((a: any) => a && typeof a.type === 'string') : []);
   const pages: DeckPage[] = raw.pages.map((pg: any) => ({
     id: String(pg.id || newId()),
     name: String(pg.name || 'Sayfa'),
@@ -92,16 +135,21 @@ export function validateProfile(raw: any): DeckProfile {
     buttons: Array.isArray(pg.buttons)
       ? pg.buttons
           .filter((b: any) => b && typeof b === 'object')
-          .map((b: any) => ({
-            ...b,
-            id: String(b.id || newId()),
-            label: String(b.label ?? ''),
-            color: typeof b.color === 'string' ? b.color : '#1A2D52',
-            actions: Array.isArray(b.actions) ? b.actions.filter((a: any) => a && typeof a.type === 'string') : [],
-          }))
+          .map((b: any) => {
+            const longPress = cleanActions(b.longPressActions);
+            return {
+              ...b,
+              id: String(b.id || newId()),
+              label: String(b.label ?? ''),
+              color: typeof b.color === 'string' ? b.color : '#1A2D52',
+              actions: cleanActions(b.actions),
+              ...(longPress.length ? { longPressActions: longPress } : { longPressActions: undefined }),
+            };
+          })
       : [],
   }));
   return {
+    id: typeof raw.id === 'string' && raw.id ? raw.id : newId(),
     version: 1,
     name: String(raw.name || 'Deste'),
     pages,

@@ -19,13 +19,18 @@ public sealed class HelperHub
 {
     public const int ProtocolVersion = 1;
     private const int MaxMessage = 2 * 1024 * 1024;
-    private static readonly string[] Caps = ["keys", "text", "launch", "url", "media", "volume", "slide", "deck"];
+    private static readonly string[] Caps = ["keys", "text", "launch", "url", "media", "volume", "slide", "focus", "appAudio", "deck"];
 
     private readonly Func<HubSettings> _settings;
     private readonly PcActionDispatcher _dispatcher;
     private readonly DeckStore _deck;
     private readonly ConcurrentDictionary<string, Session> _sessions = new();
     private readonly ConcurrentDictionary<string, (int fails, DateTimeOffset until)> _lockout = new();
+    private readonly object _volLock = new();
+    private CancellationTokenSource? _volWatchCts;
+    private (int Level, bool Muted)? _lastVol;
+
+    public TimeSpan VolumePollInterval { get; set; } = TimeSpan.FromMilliseconds(1500);
 
     public HelperHub(Func<HubSettings> settings, PcActionDispatcher dispatcher, DeckStore deck)
     {
@@ -43,7 +48,77 @@ public sealed class HelperHub
     /// <summary>Anahtar yenilenince eski anahtarla bağlı herkes düşürülür.</summary>
     public async Task DisconnectAllAsync(string reason)
     {
+        StopVolumeWatch();
         foreach (var s in _sessions.Values) await s.CloseAsync(4003, reason);
+    }
+
+    private void SyncVolumeWatch()
+    {
+        lock (_volLock)
+        {
+            var hasAuthed = _sessions.Values.Any(x => x.Authed);
+            if (hasAuthed && _volWatchCts == null)
+            {
+                var cts = new CancellationTokenSource();
+                _volWatchCts = cts;
+                _ = WatchVolumeAsync(cts.Token);
+            }
+            else if (!hasAuthed && _volWatchCts != null)
+            {
+                _volWatchCts.Cancel();
+                _volWatchCts.Dispose();
+                _volWatchCts = null;
+                _lastVol = null;
+            }
+        }
+    }
+
+    private void StopVolumeWatch()
+    {
+        lock (_volLock)
+        {
+            _volWatchCts?.Cancel();
+            _volWatchCts?.Dispose();
+            _volWatchCts = null;
+            _lastVol = null;
+        }
+    }
+
+    /// <summary>
+    /// Bağlı istemci varken Windows ses düzeyini izler; bilgisayarda (klavye, tepsi) değiştiyse telefonlara iletir.
+    /// </summary>
+    private async Task WatchVolumeAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(VolumePollInterval, ct);
+                var r = await _dispatcher.RunAsync(new PcAction { Op = "volume", Mode = "get" });
+                if (!r.Ok || r.Data == null) continue;
+                var node = JsonSerializer.SerializeToNode(r.Data);
+                var level = node?["level"]?.GetValue<int>();
+                var muted = node?["muted"]?.GetValue<bool>();
+                if (level is not int l || muted is not bool m) continue;
+                var cur = (l, m);
+                if (_lastVol is { } prev && prev != cur)
+                {
+                    _lastVol = cur;
+                    await BroadcastAsync(new JsonObject { ["t"] = "volumeChanged", ["level"] = l, ["muted"] = m }, exceptId: null);
+                }
+                else if (_lastVol == null)
+                {
+                    _lastVol = cur;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch
+            {
+            }
+        }
     }
 
     public async Task HandleAsync(WebSocket ws, IPAddress? remote, CancellationToken ct)
@@ -79,6 +154,7 @@ public sealed class HelperHub
             s.Name = Clean(first["name"]?.GetValue<string>(), 40) ?? "DeckPad";
             s.App = Clean(first["app"]?.GetValue<string>(), 20) ?? "deckpad";
             s.Authed = true;
+            SyncVolumeWatch();
             ClientsChanged?.Invoke();
             var st = _settings();
             await s.SendAsync(new JsonObject
@@ -107,9 +183,15 @@ public sealed class HelperHub
         finally
         {
             _sessions.TryRemove(s.Id, out _);
+            SyncVolumeWatch();
             if (s.Authed) ClientsChanged?.Invoke();
         }
     }
+
+    private static bool IsReadOnlyQuery(PcAction a) =>
+        (a.Op == "volume" && a.Mode == "get")
+        || (a.Op == "focus" && a.Mode == "list")
+        || (a.Op == "appAudio" && a.Mode == "list");
 
     internal async Task<JsonObject?> HandleMessageAsync(Session s, JsonObject msg)
     {
@@ -132,9 +214,24 @@ public sealed class HelperHub
                     }
                     if (action == null) return Result(id, new ActionResult(false, "Eylem okunamadı"));
                     var r = await _dispatcher.RunAsync(action);
-                    s.LastAction = Describe(action) + (r.Ok ? "" : $" (hata: {r.Message})");
-                    s.LastActionAt = DateTimeOffset.Now;
-                    ClientsChanged?.Invoke();
+                    if (r.Ok && action.Op == "volume" && r.Data != null)
+                    {
+                        var node = JsonSerializer.SerializeToNode(r.Data);
+                        if (node?["level"]?.GetValue<int>() is int l && node["muted"]?.GetValue<bool>() is bool m)
+                        {
+                            var prev = _lastVol;
+                            _lastVol = (l, m);
+                            if (action.Mode != "get" && prev != (l, m))
+                                _ = BroadcastAsync(new JsonObject { ["t"] = "volumeChanged", ["level"] = l, ["muted"] = m }, exceptId: s.Id);
+                        }
+                    }
+                    // Salt okunur durum sorguları (bağlanınca ses düzeyi okumak, liste çekmek) son eylemi kirletmez.
+                    if (!IsReadOnlyQuery(action))
+                    {
+                        s.LastAction = Describe(action) + (r.Ok ? "" : $" (hata: {r.Message})");
+                        s.LastActionAt = DateTimeOffset.Now;
+                        ClientsChanged?.Invoke();
+                    }
                     return Result(id, r);
                 }
             case "deckGet":
@@ -179,6 +276,7 @@ public sealed class HelperHub
         },
         "volume" => a.Mode switch
         {
+            "get" => "Ses düzeyi okundu",
             "set" => $"Ses %{a.Value}",
             "up" => "Sesi artır",
             "down" => "Sesi azalt",
@@ -195,6 +293,15 @@ public sealed class HelperHub
             "start" => "Sunumu başlat",
             "end" => "Sunumu bitir",
             _ => "Siyah ekran",
+        },
+        "focus" => a.Mode == "list" ? "Pencereler listelendi" : $"Pencere: {a.Query}",
+        "appAudio" => a.Mode switch
+        {
+            "list" => "Uygulama sesleri okundu",
+            "set" => $"{a.App} %{a.Value}",
+            "mute" => $"{a.App} sustur",
+            "unmute" => $"{a.App} sesi aç",
+            _ => $"{a.App} ses",
         },
         _ => a.Op,
     };

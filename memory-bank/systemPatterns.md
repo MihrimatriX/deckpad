@@ -27,40 +27,42 @@ src/obs/qr.ts           obsws://IP:PORT/ŞİFRE çözücü
 src/obs/meters.ts       useMeters: InputVolumeMeters'tan kanal başına düzey ve tepe (dB, -60…0; tepe 20 dB/sn düşer), meterPos
 src/obs/thumbs.ts       useThumbs (sahne → JPEG data URI), useSceneThumbs (3 sn'de bir tek batch), useLiveShot (tek kaynak, 0,5 sn), useAppActive
 src/hub/client.ts       HubClient (tekil hubClient): hello/welcome, istek-id eşleme (8 sn), artan aralıkla yeniden deneme;
-                        4001/4003/4029 kapanışlarında denemeyi bırakır; deckChanged dinleyicileri
-src/hub/sync.ts         startDeckSync: bağlanınca bilgisayardakini al (yoksa gönder), değişince 700 ms sonra gönder, gelen değişiklikte çek
+                        4001/4003/4029 kapanışlarında denemeyi bırakır; volumeChanged itme, deckChanged, appAudio ve listWindows
+src/hub/discover.ts     yerel ağ keşfi: saf JS SHA-256 parmak izi + /discover tarayıcı (bağımlılıksız)
+src/hub/sync.ts         startDeckSync: bağlanınca bilgisayardakini al (yoksa gönder), değişince 700 ms sonra gönder, düzenleme sırasında gelen uzak değişikliği erteler
 src/hub/pair.ts         studiohub://pair QR çözücü
 src/hub/keys.ts         KeyCombo doğrulamasının TS kopyası + COMMON_COMBOS (düzenleyicideki hazır kısayollar)
 src/panel.ts            ?mode=desktop|dock algılama, /panel-config.json okuma
 src/device.ts           StudioHub'da görünen cihaz adı (expo-constants deviceName); döngüsel içe aktarmayı kırmak için ayrı dosya
-src/deck/model.ts       DeckAction birleşimi (OBS türleri + pcKeys/pcText/pcLaunch/pcUrl/pcMedia/pcVolume/pcSlide), DeckButton/Page/Profile,
-                        OBS_NAMES (betikle ortak adlar), isPcAction, pageIcon (sekme simgesi), studioOnly (stüdyo dışında gizlenen tuş)
+src/deck/model.ts       DeckAction birleşimi (OBS + akıllı tuşlar + PC eylemleri), DeckButton (+ longPressActions), DeckPage/Profile,
+                        OBS_NAMES, isPcAction, isLocalAction, pageIcon, PAGE_ICONS, studioOnly
 src/deck/actions.ts     ACTION_GROUPS, ACTION_META, describeAction, actionIncomplete, etiket tabloları, ICONS
-src/deck/run.ts         runButton: ardışık OBS istekleri tek RequestBatch; "Bekle" → batch içindeyse OBS Sleep, değilse yerel bekleme;
-                        pc* eyleminden önce birikmiş OBS istekleri gönderilir (sıra korunur); toPcAction; buttonState (tally/alt etiket)
-src/deck/store.ts       deste (AsyncStorage, 250 ms gecikmeli kayıt), geri alma (40 adım), applyRemote (geçmişe eklemez)
-src/deck/ops.ts         saf yardımcılar, validateProfile (dışarıdan gelen desteyi doğrular)
+src/deck/widgets.ts     useWidgets: geri sayım, kronometre, sayaç durumu + OBS metin yazıcısı + widgetButtonState
+src/deck/presets.ts     DECK_PRESETS: hazır desteler (Yayın, Ders ve Sunum, Oyun ve Kayıt)
+src/deck/run.ts         runButton/runActions (kısa + uzun basış), non-blocking notify (+ prompt), akıllı tuşlar, OBS RequestBatch, toPcAction, buttonState
+src/deck/store.ts       çoklu profil kütüphanesi (deckpad.profiles.v2, v1'den otomatik taşınır), geri alma (40 adım), applyRemote
+src/deck/ops.ts         saf yardımcılar (transferButton dahil), validateProfile (dışarıdan gelen desteyi doğrular)
 src/deck/mixer.ts       mikser: fader eğrisi (posToDb/dbToPos, kübik), formatDb, mixerChannels (sesi olan kaynaklar, genel aygıtlar başta), channelTitle
 src/obs/health.ts       healthWarnings: durum ekranındaki sorun uyarıları (CPU, atlanan kare, ağdan düşen kare)
 src/deck/layout.ts      fitGrid: ızgara yerleşimi (dikeyde tuşlar en çok 1,4 kat uzar, yatayda kare ve daha çok sütun)
 src/deck/defaults.ts    varsayılan deste (K-025): Ana (8 tuş), Sahneler (otomatik), Efektler (otomatik), Mikser, Bilgisayar; sayfa tuşu yok
 src/settings.ts         ayarlar AsyncStorage'da; OBS şifresi ve StudioHub anahtarı SecureStore'da (web'de AsyncStorage'a düşer)
 src/theme.ts            renk ve yazı anahtarları
-src/components/         ui.tsx (Keycap, Sheet, Btn, Chip, Field…), DeckGrid (+ bağlantı kapısı, sahne küçük resimleri), DeckButtonView, Mixer (MixerView, Meter, Fader),
-                        LivePreview (PreviewSplit: program/önizleme görüntüsü, "Yayına al"), Chrome (TopBar,
-                        StatusDisplay, PageTabs), ButtonEditor, ActionEditor (OBS ve PC formları), Sheets (Bağlantı, Ayarlar, Sayfa)
-test/                   mock-obs.ts (sahte obs-websocket v5; ölçer olayı, ekran görüntüsü, stüdyo modu geçişi), obs.test.ts (28), hub.test.ts (12, MockHub),
-                        layout.test.ts (3), serve-mock.ts (elle deneme; dalgalanan sahte ses düzeyleri)
+src/components/         ui.tsx (Keycap, Sheet, Btn, Chip, Field…), DeckGrid (+ bağlantı kapısı, sahne küçük resimleri, anlık bildirim istemi), DeckButtonView,
+                        Mixer (MixerView: OBS kanalları + Windows uygulama sesleri, Meter, Fader), LivePreview (PreviewSplit), Chrome (TopBar,
+                        StatusDisplay, PageTabs), ButtonEditor (+ uzun basış + başka sayfaya taşı), ActionEditor (OBS, akıllı tuş ve PC formları),
+                        Sheets (Bağlantı + Ağda bul, Ayarlar + Profiller/Hazır desteler, Sayfa + sekme simgesi)
+test/                   mock-obs.ts, obs.test.ts (32), hub.test.ts (15, MockHub), layout.test.ts (3), serve-mock.ts
 ```
 
 ### Kalıplar
 - **Durum**: zustand v5. Seçici yeni nesne/dizi döndürüyorsa `useShallow` (yoksa sonsuz render).
 - **Otomatik sayfalar OBS'i izler** (K-021): profilde `autoScenesPageId` / `autoSfxPageId` doluysa `App.tsx` › `syncAutoPage` bağlanınca ve OBS'te sahne ya da kaynak listesi değişince (`scenes`, `inputs`) çalışır; alanlar silinmez. Kural `ops.ts` › `syncAutoButtons`: yalnız eksik adlar sona eklenir, tuş silinmez; değişiklik yoksa aynı diziyi döndürür (deste yeniden kaydedilmez). Sonuç `applyRemote` ile yazılır, geri alma geçmişine girmez. "Ses Efektleri" sahnesi sahne tuşlarından çıkarılır, efektler Türkçe sıralanır.
 - **Panel modu**: `panelMode` varsa ayarlar /panel-config.json'dan gelir, `deckSync` zorla açık; başlıklar "OBS paneli" / "Masaüstü paneli".
-- **Mikser sayfası** (K-023): `DeckPage.kind === 'mixer'` ise `App.tsx` DeckGrid yerine `MixerView` çizer; tuş listesi boş kalır. Düzeyler `useObs.volumes` (dB; `syncInputs`'ta `GetInputVolume`, olay `InputVolumeChanged`). Kaydırıcı sürüklerken 60 ms'de bir `SetInputVolume` yazar, bırakınca son değeri hemen yollar.
+- **Mikser sayfası** (K-023, K-026): `DeckPage.kind === 'mixer'` ise `App.tsx` DeckGrid yerine `MixerView` çizer; tuş listesi boş kalır. OBS kanalları + StudioHub bağlıysa Windows uygulama sesleri (WASAPI).
 - **Canlı ses ve görüntü** (K-024): ölçerler yalnız mikser görünürken ve uygulama öndeyken (`MixerView` → `obsClient.setMeters(true/false)` → `reidentify` ile `InputVolumeMeters` aboneliği). Görüntüler `GetSourceScreenshot` (jpg, data URI): sahne tuşları `useSceneThumbs` ile 3 sn'de bir tek RequestBatch, önizleme `useLiveShot` ile 0,5 sn (stüdyo modunda önizleme 0,8 sn); bir tur bitmeden yenisi başlamaz. Hepsi `settings.sceneThumbs` kapalıysa, OBS bağlı değilse ya da uygulama arka plandaysa durur. Önizleme `pageShowsPreview(page, profile)`: `page.preview`, belirtilmemişse yalnız `autoScenesPageId` sayfası; düzenleme modunda gizli.
-- **Tuş durumu iki kaynaktan**: OBS tuşları `run.ts` › `buttonState` (useObs), bilgisayar ses tuşları `pcButtonState` (useHub.volume; `HubClient` bağlanınca ve `nudge`'da `volume get` ile okur). `DeckGrid.PlayButton` ikincisi null değilse onu kullanır.
-- **Bağlantı kapısı**: tuş OBS eylemi içeriyorsa OBS, pc eylemi içeriyorsa StudioHub bağlı olmalı (DeckGrid.PlayButton uyarır).
+- **Tuş durumu üç kaynaktan**: akıllı tuşlar (`widgetButtonState`), bilgisayar ses tuşları (`pcButtonState`), OBS tuşları (`buttonState`).
+- **Bağlantı kapısı**: tuş OBS eylemi içeriyorsa OBS, pc eylemi içeriyorsa StudioHub bağlı olmalı (`isLocalAction` yerel çalışır).
 - **Keycap**: dış görünüm (etek rengi `shade(-0.5)`) + degrade yüz; esneme `flexGrow/flexShrink` ile (flex:1 değil).
 - **Yazı tipleri**: Barlow ağırlıkları alt yoldan içe aktarılır (`@expo-google-fonts/barlow/600SemiBold`); paket kökünden almak tüm ağırlıkları pakete ekler.
 
@@ -70,16 +72,16 @@ test/                   mock-obs.ts (sahte obs-websocket v5; ölçer olayı, ekr
 src/StudioHub.Core (net10.0, platformdan bağımsız; Microsoft.AspNetCore.App + QRCoder)
   HubSettings.cs          %APPDATA%\StudioHub\settings.json (camelCase), Normalize (port aralığı, anahtar, ad)
   Pairing.cs              PairInfo ↔ studiohub://pair?...
-  Net/NetInfo.cs          LAN adresi puanlama (192.168 > 10 > 172.16-31, sanal bağdaştırıcı cezası, ağ geçidi bonusu)
+  Net/NetInfo.cs          LAN adresi puanlama + IsPrivateOrLoopback (/discover için)
   Helper/KeyCombo.cs      "Ctrl+Shift+F5" → VK kodları (Türkçe tuş adları dahil), KeyNames görüntü adları
-  Helper/PcActions.cs     PcAction (JSON), IPcPlatform, PcActionDispatcher (doğrulama: url yalnız http/https, metin ≤2000, ses kısıtları)
+  Helper/PcActions.cs     PcAction (JSON), IPcPlatform (+ focus, appAudio), PcActionDispatcher
   Obs/IniFile.cs          satırları, yorumları ve BOM'u koruyan ini düzenleyici
   Obs/ObsConfigurator.cs  WebSocket (global.ini [OBSWebSocket] + plugin_config/obs-websocket/config.json birlikte), panel
                           ([BasicWindow] ExtraBrowserDocks; OBS 31+ user.ini, öncesi global.ini), betik (scripts klasörü + geçerli
                           sahne koleksiyonunun modules["scripts-tool"] listesi, .deckpad-yedek yedeği). OBS açıkken yazmaz.
-  Server/HubHost.cs       Kestrel; Host başlığı denetimi (yalnız IP/localhost, değilse 421); /hub → /hub/ yönlendirmesi middleware'de;
-                          panel SPA geri dönüşü {*path:nonfile}; MapApi (tüm /api uçları); /panel-config.json
-  Server/HelperHub.cs     telefon WS oturumları, kimlik doğrulama, kilit (5 hata → 1 dk), Caps listesi, deck yayınları, son eylem açıklamaları
+  Server/HubHost.cs       Kestrel; Host başlığı denetimi (421); /discover (LAN parmak izi); /hub → /hub/;
+                          panel SPA geri dönüşü; MapApi (/api/firewall hem 4466 hem 4455 açar); /panel-config.json
+  Server/HelperHub.cs     telefon WS oturumları, kimlik doğrulama, kilit, Caps, deck yayınları, volumeChanged itme, son eylem açıklamaları
   Server/DeckStore.cs     deck.json (2 MB sınırı, Changed olayı)
   Server/IHubPlatform.cs  Windows'a özgü işler arayüzü + ElevatedRequest
 src/StudioHub (net10.0-windows; WPF, WinForms yalnız NotifyIcon için, WebView2)
@@ -87,14 +89,13 @@ src/StudioHub (net10.0-windows; WPF, WinForms yalnız NotifyIcon için, WebView2
   WebShell.cs, MainWindow, PanelWindow   WebView2 (veri %LOCALAPPDATA%\StudioHub\WebView2), koyu başlık çubuğu, WebView2 yoksa yedek ekran;
                           ana pencere kapanınca tepsiye gizlenir; panel penceresi konum/boyut/hep üstte hatırlar
   Tray.cs                 durum, aç, panel, hep üstte, çıkış
-  Platform/WindowsPc.cs   SendInput (tarama kodu + genişletilmiş tuş bayrağı; INPUT x64'te 40 bayt), Unicode metin, Core Audio
-                          (IAudioEndpointVolume), PowerPoint COM (oleaut32 GetActiveObject + dynamic; yoksa öndeki pencereye tuş)
-  Platform/WindowsPlatform.cs   OBS süreci/yolu (HKLM\SOFTWARE\OBS Studio), güvenlik duvarı (netsh, 2 dk önbellek), yükseltilmiş yardımcı, Run anahtarı
+  Platform/WindowsPc.cs   SendInput, Unicode metin, Core Audio (master + WASAPI uygulama sesleri), pencere listeleme/odaklama, PowerPoint COM
+  Platform/WindowsPlatform.cs   OBS süreci/yolu, güvenlik duvarı (4466+4455), yükseltilmiş yardımcı, Run anahtarı
   Platform/Elevated.cs    "StudioHub.exe --elevated istek.json sonuc.json": güvenlik duvarı kuralı "StudioHub (TCP)" (remoteip=localsubnet)
   Platform/Native.cs      P/Invoke bildirimleri
 src/StudioHub.DevServer   Linux/macOS'ta sahte platformla sunucu (Fakes.cs testlerde de kullanılır).
                           Ortam: OBS_CONFIG_DIR, HUB_ALL_LOCAL=1 (LAN'dan yönetime izin)
-tests/StudioHub.Core.Tests UnitTests.cs + HostTests.cs (43 test)
+tests/StudioHub.Core.Tests UnitTests.cs + HostTests.cs (48 test)
 web/hub                   yönetim arayüzü: bağımlılıksız HTML/CSS/JS, Barlow TTF'leri yerel
 ```
 

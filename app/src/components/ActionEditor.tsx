@@ -5,19 +5,20 @@ import {
   ACTION_GROUPS,
   ACTION_META,
   MODE_LABELS,
+  MONITOR_LABELS,
   PC_MEDIA_LABELS,
   PC_SLIDE_LABELS,
   PC_VOLUME_LABELS,
   SPECIAL_INPUT_LABELS,
 } from '../deck/actions';
-import { useHub } from '../hub/client';
+import { hubClient, useHub } from '../hub/client';
 import { COMMON_COMBOS, validateCombo } from '../hub/keys';
-import type { DeckAction, DeckActionType } from '../deck/model';
+import { OBS_NAMES, type DeckAction, type DeckActionType } from '../deck/model';
 import { useDeck } from '../deck/store';
 import { obsClient } from '../obs/client';
 import { useObs } from '../obs/store';
 import { font, navy, radius, space } from '../theme';
-import { Btn, ChipGroup, Field, Hint, Label, Sheet } from './ui';
+import { Btn, ChipGroup, Field, Hint, Label, Sheet, ToggleRow } from './ui';
 
 /**
  * Tek bir eylemi oluşturur veya düzenler.
@@ -97,7 +98,10 @@ function ActionForm({ action, onChange }: { action: DeckAction; onChange: (a: De
   const inputs = useObs((s) => s.inputs);
   const muted = useObs((s) => s.muted);
   const transitions = useObs((s) => s.transitions);
+  const obsProfiles = useObs((s) => s.profiles);
+  const obsCollections = useObs((s) => s.sceneCollections);
   const connected = useObs((s) => s.status === 'connected');
+  const hubConnected = useHub((h) => h.status === 'connected');
   const pages = useDeck((s) => s.profile.pages);
   const hint = ACTION_META[action.type].hint;
 
@@ -108,6 +112,13 @@ function ActionForm({ action, onChange }: { action: DeckAction; onChange: (a: De
     const real = inputs.filter((i) => i.name in muted).map((i) => ({ value: i.name, label: i.name }));
     return [...special, ...real];
   }, [inputs, muted]);
+
+  const textInputs = useMemo(() => {
+    const texts = inputs.filter((i) => /text/i.test(i.kind) || i.name === OBS_NAMES.notify).map((i) => ({ value: i.name, label: i.name }));
+    const opts = [{ value: '', label: 'Yok (yalnız tuşta)' }];
+    if (!texts.some((t) => t.value === OBS_NAMES.notify)) opts.push({ value: OBS_NAMES.notify, label: OBS_NAMES.notify });
+    return [...opts, ...texts];
+  }, [inputs]);
 
   const mediaInputs = useMemo(() => {
     const isMedia = (k: string) => /ffmpeg|vlc|slideshow|media/i.test(k);
@@ -133,6 +144,20 @@ function ActionForm({ action, onChange }: { action: DeckAction; onChange: (a: De
         return <Mode value={action.mode} options={modes('toggle', 'start', 'stop')} onChange={(mode) => set({ mode } as any)} />;
       case 'studioMode':
         return <Mode value={action.mode} options={modes('toggle', 'on', 'off')} onChange={(mode) => set({ mode } as any)} />;
+      case 'profile':
+        return <Picker label="OBS profili" options={obsProfiles.map((p) => ({ value: p, label: p }))} value={action.name} onChange={(name) => set({ name })} connected={connected} />;
+      case 'sceneCollection':
+        return <Picker label="Sahne koleksiyonu" options={obsCollections.map((c) => ({ value: c, label: c }))} value={action.name} onChange={(name) => set({ name })} connected={connected} />;
+      case 'screenshot':
+        return (
+          <Picker
+            label="Kaynak (boşsa yayındaki sahne)"
+            options={[{ value: '', label: 'Yayındaki sahne' }, ...sceneOptions]}
+            value={action.source ?? ''}
+            onChange={(source) => set({ source: source || undefined })}
+            connected={connected}
+          />
+        );
       case 'mute':
         return (
           <>
@@ -166,6 +191,25 @@ function ActionForm({ action, onChange }: { action: DeckAction; onChange: (a: De
                 if (!Number.isNaN(n)) set({ db: Math.max(-100, Math.min(26, n)) });
               }}
             />
+          </>
+        );
+      case 'volumeStep':
+        return (
+          <>
+            <Picker label="Ses kaynağı" options={audioInputs} value={action.input} onChange={(input) => set({ input })} connected />
+            <Label>Değişim (dB)</Label>
+            <ChipGroup
+              options={['-6', '-3', '-1', '1', '3', '6'].map((v) => ({ value: v, label: `${Number(v) > 0 ? '+' : ''}${v} dB` }))}
+              value={String(action.deltaDb)}
+              onChange={(v) => set({ deltaDb: Number(v) })}
+            />
+          </>
+        );
+      case 'monitor':
+        return (
+          <>
+            <Picker label="Ses kaynağı" options={audioInputs} value={action.input} onChange={(input) => set({ input })} connected />
+            <Mode value={action.mode} options={labelsToOptions(MONITOR_LABELS)} onChange={(mode) => set({ mode } as any)} />
           </>
         );
       case 'sourceVisibility':
@@ -238,10 +282,80 @@ function ActionForm({ action, onChange }: { action: DeckAction; onChange: (a: De
       case 'notify':
         return (
           <>
-            <Field label="Ekranda görünecek yazı" value={action.text} onChangeText={(text) => set({ text })} placeholder="Abone olmayı unutma!" multiline />
+            <ToggleRow
+              label="Basınca yazı sor"
+              hint="Açıkken tuşa basınca mesaj kutusu açılır; istediğin yazıyı anında ekrana gönderirsin"
+              value={!!action.prompt}
+              onChange={(prompt) => set({ prompt })}
+            />
+            <Field
+              label={action.prompt ? 'Varsayılan yazı (isteğe bağlı)' : 'Ekranda görünecek yazı'}
+              value={action.text}
+              onChangeText={(text) => set({ text })}
+              placeholder="Abone olmayı unutma!"
+              multiline
+            />
             <Label>Süre</Label>
             <ChipGroup options={['3', '5', '8', '15'].map((v) => ({ value: v, label: `${v} sn` }))} value={String(action.seconds)} onChange={(v) => set({ seconds: Number(v) })} />
             <Hint>Yazı OBS'teki "Bildirim" kaynağında görünür, süre bitince silinir. Kaynağı DeckPad betiği her sahneye ekler.</Hint>
+          </>
+        );
+      case 'timer':
+        return (
+          <>
+            <Mode
+              value={action.mode}
+              options={[
+                { value: 'countdown', label: 'Geri sayım' },
+                { value: 'stopwatch', label: 'Kronometre' },
+              ]}
+              onChange={(mode) => set({ mode } as any)}
+            />
+            {action.mode === 'countdown' ? (
+              <>
+                <Label>Süre</Label>
+                <ChipGroup
+                  options={[
+                    { value: '60', label: '1 dk' },
+                    { value: '180', label: '3 dk' },
+                    { value: '300', label: '5 dk' },
+                    { value: '600', label: '10 dk' },
+                    { value: '900', label: '15 dk' },
+                  ]}
+                  value={String(action.seconds ?? 300)}
+                  onChange={(v) => set({ seconds: Number(v) })}
+                />
+                <Field
+                  label="Saniye"
+                  keyboardType="number-pad"
+                  value={String(action.seconds ?? 300)}
+                  onChangeText={(t) => set({ seconds: Math.max(1, Math.min(86400, Number(t.replace(/\D/g, '')) || 60)) })}
+                />
+              </>
+            ) : null}
+            <Picker label="OBS metin kaynağı (isteğe bağlı)" options={textInputs} value={action.obsSource ?? ''} onChange={(obsSource) => set({ obsSource: obsSource || undefined })} connected />
+            {action.obsSource ? (
+              <Field label="Yazı biçimi ({t} yerine süre gelir)" value={action.format ?? '{t}'} onChangeText={(format) => set({ format })} placeholder="Ara: {t}" />
+            ) : null}
+          </>
+        );
+      case 'counter':
+        return (
+          <>
+            <Label>Her dokunuşta</Label>
+            <ChipGroup
+              options={[
+                { value: '1', label: '+1' },
+                { value: '5', label: '+5' },
+                { value: '-1', label: '−1' },
+              ]}
+              value={String(action.step ?? 1)}
+              onChange={(v) => set({ step: Number(v) })}
+            />
+            <Picker label="OBS metin kaynağı (isteğe bağlı)" options={textInputs} value={action.obsSource ?? ''} onChange={(obsSource) => set({ obsSource: obsSource || undefined })} connected />
+            {action.obsSource ? (
+              <Field label="Yazı biçimi ({n} yerine sayı gelir)" value={action.format ?? '{n}'} onChangeText={(format) => set({ format })} placeholder="Sayaç: {n}" />
+            ) : null}
           </>
         );
       case 'chapter':
@@ -279,6 +393,50 @@ function ActionForm({ action, onChange }: { action: DeckAction; onChange: (a: De
         return <Hint>Bu eylemin ayarı yok.</Hint>;
       case 'pcSlide':
         return <Mode value={action.dir} options={labelsToOptions(PC_SLIDE_LABELS)} onChange={(dir) => set({ dir } as any)} />;
+      case 'pcFocus':
+        return (
+          <>
+            <HubAsyncPicker
+              label="Açık uygulama veya pencere"
+              connected={hubConnected}
+              load={async () => (await hubClient.listWindows()).map((w) => ({ value: w.process, label: `${w.process} — ${w.title.slice(0, 32)}` }))}
+              value={action.query}
+              onChange={(query) => set({ query })}
+              placeholder="Örn. Unity, POWERPNT, chrome"
+            />
+            <Hint>Uygulama süreç adı (Unity, chrome, POWERPNT) ya da pencere başlığından bir parça yazabilirsin.</Hint>
+          </>
+        );
+      case 'pcAppAudio':
+        return (
+          <>
+            <HubAsyncPicker
+              label="Windows uygulaması"
+              connected={hubConnected}
+              load={async () => (await hubClient.refreshAppAudio()).map((a) => ({ value: a.app, label: `${a.title} (%${a.level})` }))}
+              value={action.app}
+              onChange={(app) => set({ app })}
+              placeholder="Örn. Spotify, Discord, chrome"
+            />
+            <Mode
+              value={action.mode}
+              options={labelsToOptions(PC_VOLUME_LABELS)}
+              onChange={(mode) => set({ mode, value: mode === 'set' ? 50 : mode === 'up' || mode === 'down' ? 10 : undefined } as any)}
+            />
+            {action.mode === 'up' || action.mode === 'down' ? (
+              <>
+                <Label>Adım</Label>
+                <ChipGroup options={['5', '10', '20'].map((v) => ({ value: v, label: `%${v}` }))} value={String(action.value ?? 10)} onChange={(v) => set({ value: Number(v) } as any)} />
+              </>
+            ) : null}
+            {action.mode === 'set' ? (
+              <>
+                <Label>Düzey</Label>
+                <ChipGroup options={['0', '25', '50', '75', '100'].map((v) => ({ value: v, label: `%${v}` }))} value={String(action.value ?? 50)} onChange={(v) => set({ value: Number(v) } as any)} />
+              </>
+            ) : null}
+          </>
+        );
       case 'pcMedia':
         return <Mode value={action.key} options={labelsToOptions(PC_MEDIA_LABELS)} onChange={(key) => set({ key } as any)} />;
       case 'pcVolume':
@@ -448,6 +606,51 @@ function AsyncPicker({
     <View style={{ gap: 6 }}>
       <Picker label={label} options={items.map((i) => ({ value: i, label: i }))} value={value} onChange={onChange} connected={connected} />
       {error ? <Hint>{error}</Hint> : null}
+    </View>
+  );
+}
+
+/** StudioHub bağlıyken bilgisayardaki canlı listeyi (açık pencereler, ses oturumları) çeker; bağlı değilse elle yazılır. */
+function HubAsyncPicker({
+  label,
+  connected,
+  load,
+  value,
+  onChange,
+  placeholder,
+}: {
+  label: string;
+  connected: boolean;
+  load: () => Promise<{ value: string; label: string }[]>;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+}) {
+  const [options, setOptions] = useState<{ value: string; label: string }[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (!connected) {
+      setOptions([]);
+      return;
+    }
+    setOptions(null);
+    load()
+      .then((r) => alive && setOptions(r))
+      .catch(() => alive && setOptions([]));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connected]);
+
+  return (
+    <View style={{ gap: 6 }}>
+      <Field label={label} value={value} onChangeText={onChange} placeholder={placeholder} autoCapitalize="none" autoCorrect={false} />
+      {options === null ? (
+        <ActivityIndicator color={navy.accent} />
+      ) : options.length ? (
+        <ChipGroup options={options} value={value} onChange={onChange} />
+      ) : null}
     </View>
   );
 }

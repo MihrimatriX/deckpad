@@ -13,7 +13,7 @@
     <ApplicationIcon>Assets\studiohub.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>StudioHub</Product>
     <Description>DeckPad için Windows yardımcısı</Description>
     <SatelliteResourceLanguages>tr;en</SatelliteResourceLanguages>

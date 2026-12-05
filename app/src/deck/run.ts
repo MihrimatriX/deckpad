@@ -1,22 +1,45 @@
 import { hubClient, type HubState, type PcAction } from '../hub/client';
 import { obsClient, type BatchResult } from '../obs/client';
 import { filterKey, itemKey, useObs, type ObsState } from '../obs/store';
-import { isPcAction, OBS_NAMES, type DeckAction, type DeckButton } from './model';
+import { isPcAction, type DeckAction, type DeckButton } from './model';
+import { resetCounter, resetTimer, stepCounter, toggleTimer } from './widgets';
 
 type Req = { requestType: string; requestData?: Record<string, unknown> };
 
 const MEDIA = 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_';
+const MON_NONE = 'OBS_MONITORING_TYPE_NONE';
+const MON_ONLY = 'OBS_MONITORING_TYPE_MONITOR_ONLY';
+const MON_BOTH = 'OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT';
 
 export interface RunContext {
   goToPage: (pageId: string) => void;
+  /** "Basınca yazı sor" bildirim eylemi için kullanıcıdan anlık metin ister (iptal → null). */
+  promptText?: (title: string, initial?: string) => Promise<string | null>;
 }
 
 /**
- * Butonun eylemlerini sırayla çalıştırır.
+ * Butonun eylemlerini (kısa basış ya da `longPress: true` ise uzun basış) sırayla çalıştırır.
  * Ardışık OBS istekleri tek bir RequestBatch ile gider; "bekle" adımı OBS'in Sleep isteğine dönüşür.
- * Durum okuması gereken toggle'lar önce mevcut durumu bulur, sonra kesin Set isteği üretir.
  */
-export async function runButton(button: DeckButton, ctx: RunContext): Promise<string[]> {
+export async function runButton(button: DeckButton, ctx: RunContext, opts?: { longPress?: boolean }): Promise<string[]> {
+  if (opts?.longPress) {
+    if (button.longPressActions?.length) return runActions(button.longPressActions, ctx, button.id);
+    // Özel uzun basış yoksa akıllı tuşlarda (zamanlayıcı/sayaç) uzun basış sıfırlar.
+    const primary = button.actions.find((a) => a.type === 'timer' || a.type === 'counter');
+    if (primary?.type === 'timer') {
+      resetTimer(button.id, primary);
+      return [];
+    }
+    if (primary?.type === 'counter') {
+      resetCounter(button.id, primary);
+      return [];
+    }
+    return [];
+  }
+  return runActions(button.actions, ctx, button.id);
+}
+
+export async function runActions(actions: DeckAction[], ctx: RunContext, buttonId = ''): Promise<string[]> {
   const errors: string[] = [];
   let batch: Req[] = [];
 
@@ -30,11 +53,33 @@ export async function runButton(button: DeckButton, ctx: RunContext): Promise<st
     });
   };
 
-  for (const action of button.actions) {
+  for (const action of actions) {
     try {
       if (action.type === 'page') {
         await flush();
         if (action.pageId) ctx.goToPage(action.pageId);
+        continue;
+      }
+      if (action.type === 'timer') {
+        await flush();
+        toggleTimer(buttonId, action);
+        continue;
+      }
+      if (action.type === 'counter') {
+        await flush();
+        stepCounter(buttonId, action);
+        continue;
+      }
+      if (action.type === 'notify') {
+        await flush();
+        let text = action.text;
+        if (action.prompt) {
+          if (!ctx.promptText) continue;
+          const entered = await ctx.promptText('Ekrana bildirim gönder', action.text);
+          if (entered === null || !entered.trim()) continue;
+          text = entered.trim();
+        }
+        await obsClient.showNotification(text, action.seconds);
         continue;
       }
       if (isPcAction(action)) {
@@ -45,7 +90,7 @@ export async function runButton(button: DeckButton, ctx: RunContext): Promise<st
         continue;
       }
       if (action.type === 'delay' && !batch.length) {
-        // Bilgisayar eylemlerinden sonra beklemek için OBS'e gerek yok.
+        // Bilgisayar ya da yerel eylemlerden sonra beklemek için OBS'e gerek yok.
         await new Promise((res) => setTimeout(res, Math.max(0, Math.min(action.ms, 50000))));
         continue;
       }
@@ -80,6 +125,10 @@ export function toPcAction(a: DeckAction): PcAction {
       return { op: 'volume', mode: a.mode, value: a.value };
     case 'pcSlide':
       return { op: 'slide', dir: a.dir };
+    case 'pcFocus':
+      return { op: 'focus', query: a.query };
+    case 'pcAppAudio':
+      return { op: 'appAudio', app: a.app, mode: a.mode, value: a.value };
     default:
       throw new Error(`${a.type} bir bilgisayar eylemi değil`);
   }
@@ -117,6 +166,31 @@ async function toRequests(a: DeckAction, s: ObsState): Promise<Req[]> {
           requestData: { inputName: obsClient.resolveInput(a.input), inputVolumeDb: a.db },
         },
       ];
+    case 'volumeStep': {
+      const inputName = obsClient.resolveInput(a.input);
+      let current = s.volumes[inputName];
+      if (current === undefined) {
+        const r = await obsClient.call<{ inputVolumeDb: number }>('GetInputVolume', { inputName });
+        current = r.inputVolumeDb;
+      }
+      // -100 dB (-∞) iken artırılırsa duyulabilir bir tabandan (-40 dB) başlasın.
+      const base = current <= -99 && a.deltaDb > 0 ? -40 : current;
+      const next = Math.max(-100, Math.min(26, Math.round((base + a.deltaDb) * 10) / 10));
+      return [{ requestType: 'SetInputVolume', requestData: { inputName, inputVolumeDb: next } }];
+    }
+    case 'monitor': {
+      const inputName = obsClient.resolveInput(a.input);
+      let monitorType: string;
+      if (a.mode === 'toggle') {
+        const cur =
+          s.monitors[inputName] ??
+          (await obsClient.call<{ monitorType: string }>('GetInputAudioMonitorType', { inputName })).monitorType;
+        monitorType = cur === MON_NONE ? MON_BOTH : MON_NONE;
+      } else {
+        monitorType = pick(a.mode, { none: MON_NONE, monitorOnly: MON_ONLY, both: MON_BOTH });
+      }
+      return [{ requestType: 'SetInputAudioMonitorType', requestData: { inputName, monitorType } }];
+    }
     case 'sourceVisibility': {
       const sceneItemId = await obsClient.sceneItemId(a.scene, a.source);
       let enabled: boolean;
@@ -172,6 +246,28 @@ async function toRequests(a: DeckAction, s: ObsState): Promise<Req[]> {
       const enabled = a.mode === 'toggle' ? !s.studioMode : a.mode === 'on';
       return [{ requestType: 'SetStudioModeEnabled', requestData: { studioModeEnabled: enabled } }];
     }
+    case 'profile':
+      return [{ requestType: 'SetCurrentProfile', requestData: { profileName: a.name } }];
+    case 'sceneCollection':
+      return [{ requestType: 'SetCurrentSceneCollection', requestData: { sceneCollectionName: a.name } }];
+    case 'screenshot': {
+      const sourceName = a.source || s.programScene;
+      if (!sourceName) throw new Error('Görüntü alınacak sahne bulunamadı');
+      const dirRes = await obsClient.call<{ recordDirectory: string }>('GetRecordDirectory');
+      const dir = (dirRes.recordDirectory || '').replace(/[\\/]+$/, '');
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const sep = dir.includes('\\') ? '\\' : '/';
+      return [
+        {
+          requestType: 'SaveSourceScreenshot',
+          requestData: {
+            sourceName,
+            imageFormat: 'png',
+            imageFilePath: `${dir}${sep}deckpad-${stamp}.png`,
+          },
+        },
+      ];
+    }
     case 'media': {
       const inputName = obsClient.resolveInput(a.input);
       let action: string;
@@ -184,11 +280,6 @@ async function toRequests(a: DeckAction, s: ObsState): Promise<Req[]> {
         action = pick(a.mode, { restart: 'RESTART', stop: 'STOP', next: 'NEXT', previous: 'PREVIOUS' });
       }
       return [{ requestType: 'TriggerMediaInputAction', requestData: { inputName, mediaAction: MEDIA + action } }];
-    }
-    case 'notify': {
-      // ponytail: üst üste basılınca öncekinin silme adımı yenisini erken siler; sıra gerekirse kuyruk ekle.
-      const text = (t: string) => ({ requestType: 'SetInputSettings', requestData: { inputName: OBS_NAMES.notify, inputSettings: { text: t } } });
-      return [text(a.text), { requestType: 'Sleep', requestData: { sleepMillis: Math.min(a.seconds, 50) * 1000 } }, text('')];
     }
     case 'replayBuffer':
       return [
@@ -213,6 +304,9 @@ async function toRequests(a: DeckAction, s: ObsState): Promise<Req[]> {
     case 'delay':
       return [{ requestType: 'Sleep', requestData: { sleepMillis: Math.max(0, Math.min(a.ms, 50000)) } }];
     case 'page':
+    case 'notify':
+    case 'timer':
+    case 'counter':
       return [];
     default:
       return [];
@@ -273,6 +367,28 @@ export function buttonState(b: DeckButton, s: ObsState): ButtonState {
         ? { active: true, tone: 'live', sub: 'KAPALI', iconOverride: b.icon ? OFF_ICONS[b.icon] : undefined }
         : { active: false };
     }
+    case 'volumeStep': {
+      let name: string;
+      try {
+        name = obsClient.resolveInput(a.input);
+      } catch {
+        return none;
+      }
+      const db = s.volumes[name];
+      if (db === undefined) return none;
+      return { active: false, sub: db <= -99 ? '-∞ dB' : `${db.toFixed(0)} dB` };
+    }
+    case 'monitor': {
+      let name: string;
+      try {
+        name = obsClient.resolveInput(a.input);
+      } catch {
+        return none;
+      }
+      const m = s.monitors[name];
+      if (!m || m === MON_NONE) return none;
+      return { active: true, tone: 'accent', sub: m === MON_ONLY ? 'KULAKLIK' : 'MONİTÖR' };
+    }
     case 'sourceVisibility': {
       const v = s.sceneItems[itemKey(a.scene, a.source)];
       if (v === undefined) return none;
@@ -295,23 +411,37 @@ export function buttonState(b: DeckButton, s: ObsState): ButtonState {
       return s.virtualCam ? { active: true, tone: 'accent', sub: 'AÇIK' } : none;
     case 'transition':
       return s.currentTransition === a.name ? { active: true, tone: 'accent', sub: 'SEÇİLİ' } : none;
+    case 'profile':
+      return s.currentProfile === a.name ? { active: true, tone: 'accent', sub: 'SEÇİLİ' } : none;
+    case 'sceneCollection':
+      return s.currentSceneCollection === a.name ? { active: true, tone: 'accent', sub: 'SEÇİLİ' } : none;
     default:
       return none;
   }
 }
 
 /**
- * Bilgisayar tuşlarının canlı durumu (StudioHub'dan). Bilgisayar tuşu değilse null döner; o zaman OBS durumu geçerlidir.
- * Ses tuşları Windows ses düzeyini gösterir: "%42", sessizdeyse "SESSİZ".
+ * Bilgisayar tuşlarının canlı durumu (StudioHub'dan). Bilgisayar ses tuşu değilse null döner; o zaman OBS durumu geçerlidir.
  */
 export function pcButtonState(b: DeckButton, h: HubState): ButtonState | null {
   const a = b.actions.find((x) => x.type !== 'delay');
-  if (!a || a.type !== 'pcVolume') return null;
-  if (b.showState === false || b.spacer || h.status !== 'connected' || !h.volume) return { active: false };
-  const { level, muted } = h.volume;
-  const muteKey = a.mode === 'toggleMute' || a.mode === 'mute' || a.mode === 'unmute';
-  if (muted) return muteKey ? { active: true, tone: 'live', sub: 'SESSİZ' } : { active: true, tone: 'warning', sub: 'SESSİZ' };
-  return muteKey ? { active: false } : { active: false, sub: `%${level}` };
+  if (!a) return null;
+  if (a.type === 'pcVolume') {
+    if (b.showState === false || b.spacer || h.status !== 'connected' || !h.volume) return { active: false };
+    const { level, muted } = h.volume;
+    const muteKey = a.mode === 'toggleMute' || a.mode === 'mute' || a.mode === 'unmute';
+    if (muted) return muteKey ? { active: true, tone: 'live', sub: 'SESSİZ' } : { active: true, tone: 'warning', sub: 'SESSİZ' };
+    return muteKey ? { active: false } : { active: false, sub: `%${level}` };
+  }
+  if (a.type === 'pcAppAudio') {
+    if (b.showState === false || b.spacer || h.status !== 'connected') return { active: false };
+    const item = h.appAudio.find((x) => x.app.toLowerCase() === a.app.toLowerCase() || x.title.toLowerCase() === a.app.toLowerCase());
+    if (!item) return { active: false };
+    const muteKey = a.mode === 'toggleMute' || a.mode === 'mute' || a.mode === 'unmute';
+    if (item.muted) return muteKey ? { active: true, tone: 'live', sub: 'SESSİZ' } : { active: true, tone: 'warning', sub: 'SESSİZ' };
+    return muteKey ? { active: false } : { active: false, sub: `%${item.level}` };
+  }
+  return null;
 }
 
 /** Durumu OBS'ten okunması gereken bağlamaları toplar. */
