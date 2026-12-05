@@ -8,20 +8,23 @@ import Sortable, { type SortableGridRenderItem } from 'react-native-sortables';
 import { buttonIncomplete } from '../deck/actions';
 import { fitGrid, GAP } from '../deck/layout';
 import { useSceneThumbs, useThumbs } from '../obs/thumbs';
-import type { DeckButton, DeckPage, DeckProfile } from '../deck/model';
-import { isPcAction, studioOnly } from '../deck/model';
+import type { DeckAction, DeckButton, DeckPage, DeckProfile } from '../deck/model';
+import { isLocalAction, isPcAction, studioOnly } from '../deck/model';
 import { buttonState, pcButtonState, runButton } from '../deck/run';
+import { useWidgets, widgetButtonState } from '../deck/widgets';
 import { useHub } from '../hub/client';
 import { useDeck } from '../deck/store';
 import { useObs } from '../obs/store';
 import { useShallow } from 'zustand/react/shallow';
 import { useSettings } from '../settings';
 import { DeckButtonView } from './DeckButtonView';
-import { toast } from './ui';
+import { Btn, Field, Sheet, toast } from './ui';
 import { font, navy } from '../theme';
 
 /** Tuşları çevreleyen ön panelin iç boşluğu. */
 const FP = 12;
+
+type PromptReq = { title: string; initial: string; resolve: (v: string | null) => void };
 
 /**
  * `top`: tuşlar alanın üstüne yaslanır (canlı önizleme üstteyken aradaki boşluk kalmasın); yoksa ortalanır.
@@ -29,9 +32,24 @@ const FP = 12;
 export function DeckGrid({ page, onEditButton, top }: { page: DeckPage; onEditButton: (b: DeckButton) => void; top?: boolean }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   const editing = useDeck((s) => s.editing);
+  const [promptReq, setPromptReq] = useState<PromptReq | null>(null);
+  const [promptVal, setPromptVal] = useState('');
   // Önizleme yalnız dikeyde üstte durur; yatayda yanda olduğundan tuşlar ortada kalır.
   const win = useWindowDimensions();
   const alignTop = !!top && win.height > win.width;
+
+  const askText = useCallback((title: string, initial = '') => {
+    setPromptVal(initial);
+    return new Promise<string | null>((resolve) => {
+      setPromptReq({ title, initial, resolve });
+    });
+  }, []);
+
+  const closePrompt = (value: string | null) => {
+    const cur = promptReq;
+    setPromptReq(null);
+    cur?.resolve(value);
+  };
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -54,16 +72,50 @@ export function DeckGrid({ page, onEditButton, top }: { page: DeckPage; onEditBu
         editing ? (
           <EditGrid page={layoutPage} size={size} height={height} width={gridWidth} onEditButton={onEditButton} top={alignTop} />
         ) : (
-          <PlayGrid page={layoutPage} size={size} height={height} width={gridWidth} top={alignTop} />
+          <PlayGrid page={layoutPage} size={size} height={height} width={gridWidth} top={alignTop} askText={askText} />
         )
       ) : null}
+      <Sheet
+        visible={!!promptReq}
+        onClose={() => closePrompt(null)}
+        title={promptReq?.title ?? 'Yazı'}
+        footer={
+          <>
+            <Btn title="Vazgeç" variant="secondary" onPress={() => closePrompt(null)} />
+            <Btn title="Gönder" icon="send" style={{ flex: 1 }} onPress={() => closePrompt(promptVal)} />
+          </>
+        }
+      >
+        <Field
+          label="Ekranda görünecek yazı"
+          value={promptVal}
+          onChangeText={setPromptVal}
+          placeholder="Mesajını yaz…"
+          autoFocus
+          multiline
+        />
+      </Sheet>
     </View>
   );
 }
 
 // ---------- Normal mod: basınca çalışır ----------
 
-function PlayGrid({ page, size, height, width, top }: { page: DeckPage; size: number; height: number; width: number; top?: boolean }) {
+function PlayGrid({
+  page,
+  size,
+  height,
+  width,
+  top,
+  askText,
+}: {
+  page: DeckPage;
+  size: number;
+  height: number;
+  width: number;
+  top?: boolean;
+  askText: (title: string, initial?: string) => Promise<string | null>;
+}) {
   // "Yayına al" gibi yalnız stüdyo modunda işe yarayan tuşlar stüdyo modu kapalıyken gizlenir.
   const studio = useObs((s) => s.studioMode);
   const buttons = useMemo(() => (studio ? page.buttons : page.buttons.filter((b) => !studioOnly(b))), [page.buttons, studio]);
@@ -83,7 +135,7 @@ function PlayGrid({ page, size, height, width, top }: { page: DeckPage; size: nu
         <Faceplate>
           <View style={[styles.wrap, { width }]}>
             {buttons.map((b) => (
-              <PlayButton key={b.id} button={b} size={size} height={height} />
+              <PlayButton key={b.id} button={b} size={size} height={height} askText={askText} />
             ))}
           </View>
         </Faceplate>
@@ -92,7 +144,17 @@ function PlayGrid({ page, size, height, width, top }: { page: DeckPage; size: nu
   );
 }
 
-function PlayButton({ button, size, height }: { button: DeckButton; size: number; height: number }) {
+function PlayButton({
+  button,
+  size,
+  height,
+  askText,
+}: {
+  button: DeckButton;
+  size: number;
+  height: number;
+  askText: (title: string, initial?: string) => Promise<string | null>;
+}) {
   const obsState = useObs(useShallow((s) => buttonState(button, s)));
   const thumbsOn = useSettings((s) => s.sceneThumbs);
   const connected = useObs((s) => s.status === 'connected');
@@ -100,39 +162,56 @@ function PlayButton({ button, size, height }: { button: DeckButton; size: number
   // OBS bağlı değilken eski görüntü gösterilmez.
   const image = useThumbs((t) => (thumbsOn && connected && scene ? t.images[scene] : undefined));
   const pcState = useHub(useShallow((h) => pcButtonState(button, h)));
-  const state = pcState ?? obsState;
+  const widgetState = useWidgets(useShallow((w) => widgetButtonState(button, w)));
+  const state = widgetState ?? pcState ?? obsState;
   const pcConnected = useHub((s) => s.status === 'connected');
   const haptics = useSettings((s) => s.haptics);
   const setPage = useDeck((s) => s.setPage);
   const [busy, setBusy] = useState(false);
   // Basılı tutulması gereken tuşta kapak, bırakmadan çalışacağı ana kadar alttan dolar.
   const hold = useRef(new RNAnimated.Value(0)).current;
+  const isSmartKey = button.actions.some((a) => a.type === 'timer' || a.type === 'counter');
+  const hasLongPress = !button.confirm && (!!button.longPressActions?.length || isSmartKey);
 
-  const run = useCallback(async () => {
-    if (button.spacer || busy) return;
-    const needsObs = button.actions.some((a) => a.type !== 'page' && a.type !== 'delay' && !isPcAction(a));
-    const needsPc = button.actions.some(isPcAction);
-    if (needsObs && !connected) {
-      toast('OBS bağlı değil', 'error');
-      return;
-    }
-    if (needsPc && !pcConnected) {
-      toast('Bilgisayar bağlı değil. StudioHub\'daki QR kodu okut.', 'error');
-      return;
-    }
-    setBusy(true);
-    try {
-      const errors = await runButton(button, { goToPage: setPage });
-      if (errors.length) {
-        toast(errors[0], 'error');
-        if (haptics) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+  const checkGate = useCallback(
+    (acts: DeckAction[]) => {
+      const needsObs = acts.some((a) => !isLocalAction(a) && !isPcAction(a));
+      const needsPc = acts.some(isPcAction);
+      if (needsObs && !connected) {
+        toast('OBS bağlı değil', 'error');
+        return false;
       }
-    } catch (e: any) {
-      toast(e?.message ?? 'Hata', 'error');
-    } finally {
-      setBusy(false);
-    }
-  }, [button, busy, connected, pcConnected, haptics, setPage]);
+      if (needsPc && !pcConnected) {
+        toast('Bilgisayar bağlı değil. StudioHub\'daki QR kodu okut.', 'error');
+        return false;
+      }
+      return true;
+    },
+    [connected, pcConnected],
+  );
+
+  const run = useCallback(
+    async (longPress = false) => {
+      if (button.spacer || busy) return;
+      const targetActs = longPress ? (button.longPressActions ?? []) : button.actions;
+      if (targetActs.length && !checkGate(targetActs)) return;
+      setBusy(true);
+      try {
+        const errors = await runButton(button, { goToPage: setPage, promptText: askText }, { longPress });
+        if (errors.length) {
+          toast(errors[0], 'error');
+          if (haptics) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        } else if (longPress && isSmartKey && !button.longPressActions?.length) {
+          toast('Sıfırlandı');
+        }
+      } catch (e: any) {
+        toast(e?.message ?? 'Hata', 'error');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [button, busy, checkGate, haptics, setPage, askText, isSmartKey],
+  );
 
   if (button.spacer) return <DeckButtonView button={button} size={size} height={height} state={state} />;
 
@@ -149,14 +228,20 @@ function PlayButton({ button, size, height }: { button: DeckButton; size: number
       }}
       onPress={() => {
         if (button.confirm) toast('Çalıştırmak için basılı tut');
-        else void run();
+        else void run(false);
       }}
       onLongPress={() => {
-        if (!button.confirm) return;
-        if (haptics) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-        void run();
+        if (button.confirm) {
+          if (haptics) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+          void run(false);
+          return;
+        }
+        if (hasLongPress) {
+          if (haptics) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          void run(true);
+        }
       }}
-      delayLongPress={button.confirm ? HOLD_MS : 400}
+      delayLongPress={button.confirm ? HOLD_MS : 500}
       accessibilityRole="button"
       accessibilityLabel={button.label}
     >

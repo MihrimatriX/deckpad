@@ -9,6 +9,7 @@ import { hubClient, useHub } from './client';
  */
 let started = false;
 let applyingRemote = false;
+let pendingRemotePull = false;
 let pushTimer: ReturnType<typeof setTimeout> | undefined;
 let lastJson = '';
 
@@ -54,11 +55,26 @@ export function startDeckSync() {
   });
 
   hubClient.onDeckChanged(() => {
-    if (enabled()) pullDeck(false).catch(() => {});
+    if (!enabled()) return;
+    // Düzenleme sırasında uzaktan gelen değişiklik açık çalışmayı ezmesin; düzenleme bitince çekilir.
+    if (useDeck.getState().editing) {
+      pendingRemotePull = true;
+      return;
+    }
+    pullDeck(false).catch(() => {});
   });
 
   useDeck.subscribe((s, prev) => {
+    // Düzenleme yeni kapandı ve yerel değişiklik yoksa bekleyen uzak düzeni çek.
+    if (!s.editing && prev.editing && pendingRemotePull) {
+      pendingRemotePull = false;
+      if (enabled() && JSON.stringify(s.profile) === lastJson) {
+        pullDeck(false).catch(() => {});
+        return;
+      }
+    }
     if (applyingRemote || s.profile === prev.profile || !enabled()) return;
+    pendingRemotePull = false;
     clearTimeout(pushTimer);
     pushTimer = setTimeout(() => {
       const json = JSON.stringify(useDeck.getState().profile);

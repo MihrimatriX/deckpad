@@ -3,12 +3,13 @@ import { isSpecialToken } from './model';
 
 /** Eylem seçicide görünen kategoriler. */
 export const ACTION_GROUPS: { title: string; types: DeckActionType[] }[] = [
-  { title: 'Kayıt ve yayın', types: ['record', 'recordPause', 'stream', 'chapter', 'replaySave', 'replayBuffer', 'virtualCam'] },
-  { title: 'Sahneler ve geçişler', types: ['scene', 'previewScene', 'studioTransition', 'studioMode', 'transition'] },
+  { title: 'Kayıt ve yayın', types: ['record', 'recordPause', 'stream', 'chapter', 'screenshot', 'replaySave', 'replayBuffer', 'virtualCam'] },
+  { title: 'Sahneler ve geçişler', types: ['scene', 'previewScene', 'studioTransition', 'studioMode', 'transition', 'profile', 'sceneCollection'] },
   { title: 'Kaynaklar ve efektler', types: ['notify', 'sourceVisibility', 'filter'] },
-  { title: 'Ses', types: ['mute', 'volume'] },
+  { title: 'Ses', types: ['mute', 'volume', 'volumeStep', 'monitor'] },
   { title: 'Ses efektleri ve slaytlar', types: ['media'] },
-  { title: 'Bilgisayar (StudioHub)', types: ['pcSlide', 'pcKeys', 'pcMedia', 'pcVolume', 'pcLaunch', 'pcUrl', 'pcText'] },
+  { title: 'Akıllı tuşlar', types: ['timer', 'counter'] },
+  { title: 'Bilgisayar (StudioHub)', types: ['pcSlide', 'pcFocus', 'pcAppAudio', 'pcKeys', 'pcMedia', 'pcVolume', 'pcLaunch', 'pcUrl', 'pcText'] },
   { title: 'Diğer', types: ['hotkey', 'delay', 'page'] },
 ];
 
@@ -27,6 +28,12 @@ export const ACTION_META: Record<DeckActionType, Meta> = {
     icon: 'bookmark',
     hint: 'OBS 30.2+ ve Hybrid MP4 kayıt biçimi gerekir',
     create: () => ({ type: 'chapter' }),
+  },
+  screenshot: {
+    label: 'Ekran görüntüsü al',
+    icon: 'camera',
+    hint: 'Yayındaki sahnenin (ya da seçilen kaynağın) görüntüsünü OBS kayıt klasörüne PNG kaydeder',
+    create: () => ({ type: 'screenshot' }),
   },
   replaySave: {
     label: 'Son anı kaydet (Replay)',
@@ -66,10 +73,22 @@ export const ACTION_META: Record<DeckActionType, Meta> = {
     icon: 'git-compare',
     create: () => ({ type: 'transition', name: '' }),
   },
+  profile: {
+    label: 'OBS profili değiştir',
+    icon: 'person',
+    hint: 'Yayın / kayıt profilleri arasında geçiş yapar',
+    create: () => ({ type: 'profile', name: '' }),
+  },
+  sceneCollection: {
+    label: 'Sahne koleksiyonu değiştir',
+    icon: 'folder-open',
+    hint: 'OBS sahne koleksiyonunu değiştirir',
+    create: () => ({ type: 'sceneCollection', name: '' }),
+  },
   notify: {
     label: 'Ekrana yazı göster',
     icon: 'notifications',
-    hint: 'Yayında birkaç saniyelik bildirim',
+    hint: 'Yayında birkaç saniyelik bildirim; "Basınca yazı sor" ile anlık metin yazılabilir',
     create: () => ({ type: 'notify', text: '', seconds: 5 }),
   },
   sourceVisibility: {
@@ -90,11 +109,35 @@ export const ACTION_META: Record<DeckActionType, Meta> = {
     icon: 'volume-medium',
     create: () => ({ type: 'volume', input: '', db: 0 }),
   },
+  volumeStep: {
+    label: 'Sesi artır / azalt (dB)',
+    icon: 'volume-high',
+    hint: 'OBS kaynağının mevcut düzeyini göreceli olarak değiştirir (ör. +3 dB / -3 dB)',
+    create: () => ({ type: 'volumeStep', input: '', deltaDb: 3 }),
+  },
+  monitor: {
+    label: 'Ses monitörleme',
+    icon: 'headset',
+    hint: 'OBS kaynağını kulaklıktan dinlemeyi açıp kapatır',
+    create: () => ({ type: 'monitor', input: '', mode: 'toggle' }),
+  },
   media: {
     label: 'Medya kontrolü',
     icon: 'musical-notes',
     hint: 'Ses efekti için Media Source, slayt için Image Slide Show',
     create: () => ({ type: 'media', input: '', mode: 'restart' }),
+  },
+  timer: {
+    label: 'Geri sayım / Kronometre',
+    icon: 'timer',
+    hint: 'Dokun başlat/duraklat, uzun bas sıfırla. İstersen OBS metin kaynağına canlı yazar.',
+    create: () => ({ type: 'timer', mode: 'countdown', seconds: 300 }),
+  },
+  counter: {
+    label: 'Sayaç',
+    icon: 'flag',
+    hint: 'Dokun artır, uzun bas sıfırla. İstersen OBS metin kaynağına canlı yazar.',
+    create: () => ({ type: 'counter', step: 1 }),
   },
   hotkey: {
     label: 'OBS kısayolunu tetikle',
@@ -108,6 +151,18 @@ export const ACTION_META: Record<DeckActionType, Meta> = {
     icon: 'easel',
     hint: 'PowerPoint açıksa onu, değilse öndeki pencereyi (tarayıcıda slayt, PDF) yönetir',
     create: () => ({ type: 'pcSlide', dir: 'next' }),
+  },
+  pcFocus: {
+    label: 'Pencereye geç (odaklan)',
+    icon: 'browsers',
+    hint: 'Açık bir uygulamayı tek dokunuşla öne getirir (Unity, PowerPoint, Chrome…)',
+    create: () => ({ type: 'pcFocus', query: '' }),
+  },
+  pcAppAudio: {
+    label: 'Uygulama sesi (Windows)',
+    icon: 'headset',
+    hint: 'Spotify, Discord, Chrome gibi tek bir uygulamanın Windows sesini yönetir',
+    create: () => ({ type: 'pcAppAudio', app: '', mode: 'toggleMute' }),
   },
   pcKeys: {
     label: 'Klavye kısayolu',
@@ -139,6 +194,13 @@ export const ACTION_META: Record<DeckActionType, Meta> = {
     hint: 'Hazır mesajlar, e-posta imzası, sohbet cevapları',
     create: () => ({ type: 'pcText', text: '' }),
   },
+};
+
+export const MONITOR_LABELS: Record<string, string> = {
+  toggle: 'Monitör aç/kapat',
+  none: 'Monitör kapalı',
+  monitorOnly: 'Yalnız kulaklık',
+  both: 'Kulaklık ve yayın',
 };
 
 export const PC_SLIDE_LABELS: Record<string, string> = {
@@ -209,6 +271,10 @@ export function describeAction(a: DeckAction, pageName: (id: string) => string):
       return `${a.input ? inputLabel(a.input) : missing}: ${a.mode === 'on' ? 'Sustur' : a.mode === 'off' ? 'Sesi aç' : 'Sustur/aç'}`;
     case 'volume':
       return `${a.input ? inputLabel(a.input) : missing}: ${a.db} dB`;
+    case 'volumeStep':
+      return `${a.input ? inputLabel(a.input) : missing}: ${a.deltaDb >= 0 ? '+' : ''}${a.deltaDb} dB`;
+    case 'monitor':
+      return `${a.input ? inputLabel(a.input) : missing}: ${MONITOR_LABELS[a.mode] ?? a.mode}`;
     case 'sourceVisibility':
       return `${a.source || missing} (${a.scene || missing}): ${m(a.mode)}`;
     case 'filter':
@@ -219,10 +285,25 @@ export function describeAction(a: DeckAction, pageName: (id: string) => string):
       return 'Önizlemeyi yayına al';
     case 'studioMode':
       return `Studio Mode: ${m(a.mode)}`;
+    case 'profile':
+      return `OBS profili: ${a.name || missing}`;
+    case 'sceneCollection':
+      return `Koleksiyon: ${a.name || missing}`;
+    case 'screenshot':
+      return `Ekran görüntüsü${a.source ? `: ${a.source}` : ' (yayındaki sahne)'}`;
     case 'media':
       return `${a.input || missing}: ${m(a.mode)}`;
     case 'notify':
-      return `Bildirim: ${a.text ? (a.text.length > 28 ? a.text.slice(0, 28) + '…' : a.text) : missing} · ${a.seconds} sn`;
+      return a.prompt
+        ? `Anlık bildirim (basınca sor) · ${a.seconds} sn`
+        : `Bildirim: ${a.text ? (a.text.length > 28 ? a.text.slice(0, 28) + '…' : a.text) : missing} · ${a.seconds} sn`;
+    case 'timer':
+      return a.mode === 'countdown'
+        ? `Geri sayım: ${Math.floor((a.seconds ?? 300) / 60)} dk ${(a.seconds ?? 300) % 60 ? `${(a.seconds ?? 300) % 60} sn` : ''}`.trim() +
+            (a.obsSource ? ` → ${a.obsSource}` : '')
+        : `Kronometre${a.obsSource ? ` → ${a.obsSource}` : ''}`;
+    case 'counter':
+      return `Sayaç (${(a.step ?? 1) >= 0 ? '+' : ''}${a.step ?? 1})${a.obsSource ? ` → ${a.obsSource}` : ''}`;
     case 'replayBuffer':
       return `Replay Buffer: ${m(a.mode)}`;
     case 'replaySave':
@@ -251,6 +332,10 @@ export function describeAction(a: DeckAction, pageName: (id: string) => string):
       return a.mode === 'set' ? `Ses %${a.value ?? 50}` : a.mode === 'up' || a.mode === 'down' ? `${PC_VOLUME_LABELS[a.mode]} (%${a.value ?? 5})` : PC_VOLUME_LABELS[a.mode];
     case 'pcSlide':
       return PC_SLIDE_LABELS[a.dir] ?? a.dir;
+    case 'pcFocus':
+      return `Pencereye geç: ${a.query || missing}`;
+    case 'pcAppAudio':
+      return `${a.app || missing}: ${a.mode === 'set' ? `%${a.value ?? 50}` : PC_VOLUME_LABELS[a.mode] ?? a.mode}`;
   }
 }
 
@@ -262,6 +347,8 @@ export function actionIncomplete(a: DeckAction): boolean {
       return !a.scene;
     case 'mute':
     case 'volume':
+    case 'volumeStep':
+    case 'monitor':
     case 'media':
       return !a.input;
     case 'sourceVisibility':
@@ -269,26 +356,33 @@ export function actionIncomplete(a: DeckAction): boolean {
     case 'filter':
       return !a.source || !a.filter;
     case 'transition':
-      return !a.name;
+    case 'profile':
+    case 'sceneCollection':
     case 'hotkey':
       return !a.name;
     case 'page':
       return !a.pageId;
+    case 'notify':
+      return !a.prompt && !a.text;
     case 'pcKeys':
       return !a.keys.trim();
     case 'pcText':
-    case 'notify':
       return !a.text;
     case 'pcLaunch':
       return !a.path.trim();
     case 'pcUrl':
       return !/^https?:\/\/.+/.test(a.url);
+    case 'pcFocus':
+      return !a.query.trim();
+    case 'pcAppAudio':
+      return !a.app.trim();
     default:
       return false;
   }
 }
 
-export const buttonIncomplete = (b: DeckButton) => !b.spacer && b.actions.some(actionIncomplete);
+export const buttonIncomplete = (b: DeckButton) =>
+  !b.spacer && (b.actions.some(actionIncomplete) || !!b.longPressActions?.some(actionIncomplete));
 
 /** Buton düzenleyicide seçilebilir ikonlar (Ionicons). */
 export const ICONS = [

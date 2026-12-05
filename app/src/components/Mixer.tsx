@@ -11,6 +11,7 @@ import { useObs } from '../obs/store';
 import { METER_FLOOR_DB, meterPos, useMeters } from '../obs/meters';
 import { useAppActive } from '../obs/thumbs';
 import { useSettings } from '../settings';
+import { hubClient, useHub, type AppAudioInfo } from '../hub/client';
 import { font, navy } from '../theme';
 import { Keycap, toast } from './ui';
 
@@ -18,8 +19,8 @@ import { Keycap, toast } from './ui';
 const SEND_EVERY_MS = 60;
 
 /**
- * Mikser sayfası: OBS'te sesi olan her kaynak için sustur tuşu ve düzey kaydırıcısı.
- * Liste OBS'ten gelir (kaynak eklenip silinince kendiliğinden değişir); ses efektleri kendi sayfalarında kalır.
+ * Mikser sayfası: OBS'te sesi olan her kaynak için sustur tuşu ve düzey kaydırıcısı;
+ * StudioHub bağlıysa altında Windows uygulama sesleri (Spotify, Discord, Chrome…).
  */
 export function MixerView({ editing }: { editing: boolean }) {
   const status = useObs((s) => s.status);
@@ -27,6 +28,8 @@ export function MixerView({ editing }: { editing: boolean }) {
   const muted = useObs((s) => s.muted);
   const special = useObs((s) => s.specialInputs);
   const scenes = useObs((s) => s.scenes);
+  const hubStatus = useHub((h) => h.status);
+  const appAudio = useHub((h) => h.appAudio);
   const { width } = useWindowDimensions();
   const [sfx, setSfx] = useState<string[]>([]);
   const active = useAppActive();
@@ -37,6 +40,12 @@ export function MixerView({ editing }: { editing: boolean }) {
     void obsClient.setMeters(true);
     return () => void obsClient.setMeters(false);
   }, [status, active]);
+
+  // StudioHub bağlıysa açık Windows uygulamalarının ses düzeylerini oku.
+  useEffect(() => {
+    if (hubStatus !== 'connected' || !active) return;
+    void hubClient.refreshAppAudio();
+  }, [hubStatus, active]);
 
   // Ses efektleri sahnesindeki klipler mikserde gösterilmez.
   useEffect(() => {
@@ -56,6 +65,8 @@ export function MixerView({ editing }: { editing: boolean }) {
 
   const channels = useMemo(() => mixerChannels(inputs, muted, special, sfx), [inputs, muted, special, sfx]);
   const twoCols = width >= 760;
+  const hasObs = status === 'connected' && channels.length > 0;
+  const hasPcApps = hubStatus === 'connected' && appAudio.length > 0;
 
   return (
     <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -63,26 +74,101 @@ export function MixerView({ editing }: { editing: boolean }) {
         <View style={styles.note}>
           <Ionicons name="information-circle" size={18} color={navy.accent} />
           <Text style={styles.noteText}>
-            Mikser OBS'teki ses kaynaklarını kendiliğinden gösterir; tuş eklenmez. Adını ve yerini Sayfa ayarları'ndan değiştirebilirsin.
+            Mikser OBS ve bilgisayar uygulama seslerini kendiliğinden gösterir; tuş eklenmez. Adını ve yerini Sayfa ayarları'ndan değiştirebilirsin.
           </Text>
         </View>
       ) : null}
-      {status !== 'connected' ? (
-        <Empty icon="options-outline" text="OBS'e bağlanınca ses kaynakların burada kaydırıcı olarak görünür." />
-      ) : channels.length === 0 ? (
-        <Empty icon="volume-mute-outline" text="OBS'te sesi olan bir kaynak yok. OBS'e mikrofon ya da masaüstü sesi ekle." />
+      {!hasObs && !hasPcApps ? (
+        status !== 'connected' ? (
+          <Empty icon="options-outline" text="OBS'e bağlanınca ses kaynakların burada kaydırıcı olarak görünür." />
+        ) : (
+          <Empty icon="volume-mute-outline" text="OBS'te sesi olan bir kaynak yok. OBS'e mikrofon ya da masaüstü sesi ekle." />
+        )
       ) : (
-        <View style={[styles.grid, twoCols && styles.gridTwo]}>
-          {channels.map((c) => (
-            <View key={c.name} style={twoCols ? styles.cellTwo : styles.cell}>
-              <ChannelStrip channel={c} />
+        <>
+          {hasObs ? (
+            <View style={[styles.grid, twoCols && styles.gridTwo]}>
+              {channels.map((c) => (
+                <View key={c.name} style={twoCols ? styles.cellTwo : styles.cell}>
+                  <ChannelStrip channel={c} />
+                </View>
+              ))}
             </View>
-          ))}
-        </View>
+          ) : null}
+          {hubStatus === 'connected' ? (
+            <View style={{ gap: 10 }}>
+              <View style={styles.sectionBar}>
+                <Ionicons name="desktop-outline" size={16} color={navy.textMuted} />
+                <Text style={styles.sectionTitle}>Bilgisayar uygulamaları</Text>
+                <Pressable onPress={() => void hubClient.refreshAppAudio()} hitSlop={8} accessibilityLabel="Uygulama seslerini yenile">
+                  <Ionicons name="refresh" size={17} color={navy.accent} />
+                </Pressable>
+              </View>
+              {appAudio.length ? (
+                <View style={[styles.grid, twoCols && styles.gridTwo]}>
+                  {appAudio.map((a) => (
+                    <View key={a.app} style={twoCols ? styles.cellTwo : styles.cell}>
+                      <PcAppStrip info={a} />
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <Text style={styles.pcEmpty}>Şu an ses çıkaran bir Windows uygulaması yok.</Text>
+              )}
+            </View>
+          ) : null}
+        </>
       )}
     </ScrollView>
   );
 }
+
+const PcAppStrip = memo(function PcAppStrip({ info }: { info: AppAudioInfo }) {
+  const haptics = useSettings((s) => s.haptics);
+  const [drag, setDrag] = useState<number | null>(null);
+  const shownPct = drag !== null ? Math.round(drag * 100) : info.level;
+
+  const toggleMute = async () => {
+    if (haptics) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      const r = await hubClient.run({ op: 'appAudio', app: info.app, mode: 'toggleMute' });
+      if (!r.ok) toast(r.message ?? 'Susturulamadı', 'error');
+    } catch (e: any) {
+      toast(e?.message ?? 'Susturulamadı', 'error');
+    }
+  };
+
+  return (
+    <View style={[styles.strip, info.muted && styles.stripMuted]}>
+      <View style={styles.stripHead}>
+        <Pressable onPress={toggleMute} accessibilityRole="button" accessibilityLabel={`${info.title} ${info.muted ? 'sesi aç' : 'sustur'}`} hitSlop={4}>
+          {({ pressed }) => (
+            <Keycap color={info.muted ? '#C0283A' : '#1B2D55'} pressed={pressed} radius={12} ring={info.muted ? navy.live : undefined} faceStyle={styles.muteFace}>
+              <Ionicons name={(info.muted ? 'volume-mute' : 'apps') as any} size={22} color="#fff" />
+            </Keycap>
+          )}
+        </Pressable>
+        <View style={styles.titleBox}>
+          <Text style={styles.name} numberOfLines={1}>
+            {info.title}
+          </Text>
+          {info.muted ? <Text style={[styles.state, { color: navy.live }]}>Susturuldu</Text> : null}
+        </View>
+        <Text style={[styles.db, info.muted && { color: navy.textMuted }]}>%{shownPct}</Text>
+      </View>
+      <Fader
+        pos={drag ?? info.level / 100}
+        muted={info.muted}
+        label={info.title}
+        onDrag={setDrag}
+        onSend={async (p) => {
+          await hubClient.run({ op: 'appAudio', app: info.app, mode: 'set', value: Math.round(p * 100) });
+        }}
+        onEnd={() => setDrag(null)}
+      />
+    </View>
+  );
+});
 
 function Empty({ icon, text }: { icon: string; text: string }) {
   return (
@@ -366,4 +452,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(0,0,0,0.35)',
   },
   thumbLine: { width: 2, height: 14, borderRadius: 1, backgroundColor: 'rgba(11,21,48,0.55)' },
+  sectionBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 6, paddingHorizontal: 4 },
+  sectionTitle: { color: navy.textMuted, fontFamily: font.semi, fontSize: 13.5, flex: 1 },
+  pcEmpty: { color: navy.textMuted, fontFamily: font.body, fontSize: 13.5, paddingHorizontal: 4 },
 });

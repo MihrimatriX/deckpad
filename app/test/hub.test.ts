@@ -199,6 +199,15 @@ describe('StudioHub bağlantısı', () => {
     a.stop();
     b.stop();
   });
+
+  test('sunucudan gelen volumeChanged bildirimi sesi anında günceller', async () => {
+    const c = new HubClient();
+    c.start({ url, token: TOKEN, clientName: 'PushDinleyici' });
+    await waitFor(() => c.connected && useHub.getState().volume !== undefined);
+    for (const s of hub.sockets) s.send(JSON.stringify({ t: 'volumeChanged', level: 88, muted: true }));
+    await waitFor(() => useHub.getState().volume?.level === 88 && useHub.getState().volume?.muted === true);
+    c.stop();
+  });
 });
 
 describe('Bilgisayar eylemleri', () => {
@@ -233,5 +242,56 @@ describe('Bilgisayar eylemleri', () => {
     assert.ok(pc && pc.buttons.some((b) => b.actions[0]?.type === 'pcSlide'));
     assert.ok(p.autoSfxPageId);
     assert.equal(validateProfile(JSON.parse(JSON.stringify(p))).autoSfxPageId, p.autoSfxPageId);
+  });
+
+  test('yeni bilgisayar eylemleri: pencere odaklama ve uygulama sesi', () => {
+    assert.deepEqual(toPcAction({ type: 'pcFocus', query: 'Unity' }), { op: 'focus', query: 'Unity' });
+    assert.deepEqual(toPcAction({ type: 'pcAppAudio', app: 'Spotify', mode: 'set', value: 45 }), {
+      op: 'appAudio',
+      app: 'Spotify',
+      mode: 'set',
+      value: 45,
+    });
+    assert.equal(actionIncomplete({ type: 'pcFocus', query: ' ' }), true);
+    assert.equal(actionIncomplete({ type: 'pcFocus', query: 'Unity' }), false);
+    assert.equal(actionIncomplete({ type: 'pcAppAudio', app: '', mode: 'mute' }), true);
+    assert.equal(describeAction({ type: 'pcFocus', query: 'Unity' }, () => ''), 'Pencereye geç: Unity');
+    assert.equal(describeAction({ type: 'pcAppAudio', app: 'Spotify', mode: 'set', value: 45 }, () => ''), 'Spotify: %45');
+
+    const btn = { id: 'a', label: 'Spotify', color: '#000', actions: [{ type: 'pcAppAudio' as const, app: 'Spotify', mode: 'down' as const, value: 10 }] };
+    const st = pcButtonState(btn, {
+      status: 'connected',
+      appAudio: [{ app: 'Spotify', title: 'Spotify', level: 65, muted: false }],
+    });
+    assert.deepEqual(st, { active: false, sub: '%65' });
+  });
+
+  test('yerel ağ keşfi: SHA-256 parmak izi StudioHub ile eşleşir ve sunucuyu bulur', async () => {
+    const { createHash } = await import('node:crypto');
+    const http = await import('node:http');
+    const { discoverHubs, tokenFingerprint } = await import('../src/hub/discover');
+
+    const expected = createHash('sha256').update('studiohub-id:test-token-123').digest('hex').slice(0, 12);
+    assert.equal(tokenFingerprint('test-token-123'), expected, 'saf JS SHA-256 Node crypto ile bire bir aynı');
+
+    const srv = http.createServer((req, res) => {
+      if (req.url === '/discover') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ app: 'studiohub', name: 'Stüdyo PC', hubPort: addr.port, obsPort: 4455, id: expected }));
+      } else {
+        res.writeHead(404).end();
+      }
+    });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+    const addr = srv.address() as { port: number };
+    try {
+      const hits = await discoverHubs({ hosts: ['127.0.0.1'], port: addr.port, token: 'test-token-123', timeoutMs: 1000 });
+      assert.equal(hits.length, 1);
+      assert.equal(hits[0].name, 'Stüdyo PC');
+      const miss = await discoverHubs({ hosts: ['127.0.0.1'], port: addr.port, token: 'baska-anahtar', timeoutMs: 1000 });
+      assert.equal(miss.length, 0);
+    } finally {
+      await new Promise<void>((r) => srv.close(() => r()));
+    }
   });
 });

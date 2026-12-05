@@ -76,12 +76,12 @@ Gerekenler: Node.js 20+, .NET 10 SDK. Android derlemesi için JDK 17 ve Android 
 # DeckPad
 cd app
 npm ci
-npm run typecheck && npm test          # 39 test: sahte OBS ve sahte StudioHub'a karşı
+npm run typecheck && npm test          # 50 test: sahte OBS ve sahte StudioHub'a karşı
 npx expo start                         # Expo Go ile telefonda dene (yerel modül yok)
 
 # StudioHub
 cd app && npm run export:panel                                   # paneli derler → studiohub/web/panel
-dotnet test studiohub/tests/StudioHub.Core.Tests
+dotnet test studiohub/tests/StudioHub.Core.Tests                 # 48 test
 dotnet run --project studiohub/src/StudioHub.DevServer           # Linux/macOS'ta sahte platformla, http://127.0.0.1:4466/hub/
 dotnet publish studiohub/src/StudioHub -c Release -o studiohub/out/StudioHub   # Windows için tek dosya, .NET gerektirmez
 ```
@@ -93,9 +93,9 @@ APK elle: `cd app && npx expo prebuild -p android && cd android && ./gradlew ass
 
 | | Doğrulandı | Henüz denenmedi |
 |---|---|---|
-| DeckPad | 39 test; APK Windows'ta derlenip telefona kuruldu; OBS paneli gerçek OBS 32.2.2'de tuşlarla çalıştı (bildirim) | Telefonda QR ile bağlanma, iOS |
-| StudioHub | 43 test; "OBS'i hazırla" dosyalarını gerçek OBS 30.0.2 okudu; Windows 11'de WPF kabuğu ve yönetim arayüzü açıldı | SendInput, Core Audio, PowerPoint, UAC; "OBS'i hazırla" OBS 32'de |
-| OBS betiği | Gerçek OBS 30.0.2'de tüm adımlar, tekrar çalıştırma, efekt ve slayt tuşları | OBS 31+ |
+| DeckPad | 50 test; APK Windows'ta derlenip telefona kuruldu; OBS paneli gerçek OBS 32.2.2 ve 33.0.1'de çalıştı | Telefonda QR ile bağlanma, iOS |
+| StudioHub | 48 test; "OBS'i hazırla" gerçek OBS 30.0.2, 32.2.2 ve 33.0.1'de okundu; Windows 11'de WPF kabuğu ve yönetim arayüzü açıldı | SendInput, Core Audio / WASAPI uygulama sesleri, pencere odaklama, PowerPoint COM, UAC |
+| OBS betiği | Gerçek OBS 30.0.2'de tüm adımlar; OBS 32.2.2 ve 33.0.1'de yüklendi ve `Bildirim` kaynağını ekledi | Sahne/efekt/slayt düğmeleri OBS 32+'da |
 
 Ayrıntı ve sıradaki adımlar: [`memory-bank/progress.md`](memory-bank/progress.md), [`memory-bank/activeContext.md`](memory-bank/activeContext.md).
 

@@ -10,20 +10,28 @@ export type DeckAction =
   | { type: 'stream'; mode: 'toggle' | 'start' | 'stop' }
   | { type: 'mute'; input: string; mode: ToggleMode }
   | { type: 'volume'; input: string; db: number }
+  | { type: 'volumeStep'; input: string; deltaDb: number }
+  | { type: 'monitor'; input: string; mode: 'toggle' | 'none' | 'monitorOnly' | 'both' }
   | { type: 'sourceVisibility'; scene: string; source: string; mode: ToggleMode }
   | { type: 'filter'; source: string; filter: string; mode: ToggleMode }
   | { type: 'transition'; name: string; durationMs?: number }
   | { type: 'studioTransition' }
   | { type: 'studioMode'; mode: ToggleMode }
   | { type: 'media'; input: string; mode: 'restart' | 'playPause' | 'stop' | 'next' | 'previous' }
-  | { type: 'notify'; text: string; seconds: number }
+  | { type: 'notify'; text: string; seconds: number; prompt?: boolean }
   | { type: 'replayBuffer'; mode: 'toggle' | 'start' | 'stop' }
   | { type: 'replaySave' }
   | { type: 'chapter'; name?: string }
+  | { type: 'screenshot'; source?: string }
+  | { type: 'profile'; name: string }
+  | { type: 'sceneCollection'; name: string }
   | { type: 'virtualCam'; mode: 'toggle' | 'start' | 'stop' }
   | { type: 'hotkey'; name: string }
   | { type: 'delay'; ms: number }
   | { type: 'page'; pageId: string }
+  // Akıllı tuşlar: telefonda yerelde çalışır, istenirse OBS metin kaynağını canlı günceller.
+  | { type: 'timer'; mode: 'countdown' | 'stopwatch'; seconds?: number; obsSource?: string; format?: string; doneText?: string }
+  | { type: 'counter'; step?: number; obsSource?: string; format?: string }
   // Bilgisayar eylemleri: StudioHub üzerinden Windows'ta çalışır.
   | { type: 'pcKeys'; keys: string }
   | { type: 'pcText'; text: string }
@@ -31,7 +39,9 @@ export type DeckAction =
   | { type: 'pcUrl'; url: string }
   | { type: 'pcMedia'; key: 'playPause' | 'next' | 'previous' | 'stop' }
   | { type: 'pcVolume'; mode: 'up' | 'down' | 'set' | 'mute' | 'unmute' | 'toggleMute'; value?: number }
-  | { type: 'pcSlide'; dir: 'next' | 'previous' | 'first' | 'last' | 'start' | 'end' | 'black' };
+  | { type: 'pcSlide'; dir: 'next' | 'previous' | 'first' | 'last' | 'start' | 'end' | 'black' }
+  | { type: 'pcFocus'; query: string }
+  | { type: 'pcAppAudio'; app: string; mode: 'set' | 'up' | 'down' | 'mute' | 'unmute' | 'toggleMute'; value?: number };
 
 export type DeckActionType = DeckAction['type'];
 
@@ -41,6 +51,8 @@ export interface DeckButton {
   icon?: string;
   color: string;
   actions: DeckAction[];
+  /** Uzun basınca çalışacak ikinci eylem listesi (basılı tutarak onay kapalıyken). */
+  longPressActions?: DeckAction[];
   /** Yanlışlıkla basmayı önlemek için basılı tutmayı ister. */
   confirm?: boolean;
   /** Butonun OBS durumuna göre renk değiştirmesi (varsayılan açık). */
@@ -64,6 +76,8 @@ export interface DeckPage {
 }
 
 export interface DeckProfile {
+  /** Çoklu profil desteği için benzersiz kimlik (eski JSON'larda yoksa doğrulamada atanır). */
+  id?: string;
   version: 1;
   name: string;
   pages: DeckPage[];
@@ -74,6 +88,8 @@ export interface DeckProfile {
 }
 
 export const isPcAction = (a: DeckAction) => a.type.startsWith('pc');
+export const isLocalAction = (a: DeckAction) =>
+  a.type === 'page' || a.type === 'delay' || a.type === 'timer' || a.type === 'counter';
 
 /** Sayfada canlı önizleme gösterilir mi: açıkça seçilmediyse OBS sahnelerini izleyen sayfada açık. */
 export const pageShowsPreview = (page: DeckPage, profile: Pick<DeckProfile, 'autoScenesPageId'>) =>
@@ -87,6 +103,12 @@ export function pageIcon(page: DeckPage, profile: Pick<DeckProfile, 'autoScenesP
   if (page.id === profile.autoSfxPageId) return 'musical-notes';
   return index === 0 ? 'home' : 'grid';
 }
+
+/** Sayfa ayarlarında seçilebilen sekme simgeleri. */
+export const PAGE_ICONS = [
+  'home', 'albums', 'musical-notes', 'options', 'desktop', 'easel', 'game-controller',
+  'videocam', 'mic', 'radio', 'sparkles', 'layers', 'timer', 'bookmark', 'star', 'grid',
+] as const;
 
 /**
  * Yalnız stüdyo modunda anlamı olan tuş ("Yayına al" gibi): stüdyo modu kapalıyken ızgarada gösterilmez.

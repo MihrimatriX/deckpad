@@ -173,6 +173,23 @@ public sealed class HubHost : IAsyncDisposable
         app.Map("/ws", (HttpContext c) => HandleWs(c));
         MapApi(app);
 
+        // Yerel ağ keşfi: IP değiştiğinde eşleşmiş telefon QR okutmadan bilgisayarı bulabilsin.
+        // Hiçbir gizli bilgi (anahtar/şifre) taşımaz; yalnızca eşleşme anahtarının geri döndürülemez kısa özeti.
+        app.MapGet("/discover", (HttpContext c) =>
+        {
+            if (!NetInfo.IsPrivateOrLoopback(c.Connection.RemoteIpAddress)) return Results.StatusCode(403);
+            c.Response.Headers.CacheControl = "no-store";
+            return Results.Json(new
+            {
+                app = "studiohub",
+                version = _o.Version,
+                name = Settings.DeviceName,
+                hubPort = Port,
+                obsPort = Settings.ObsWebSocketPort,
+                id = TokenFingerprint(Settings.PairToken),
+            });
+        });
+
         app.MapGet("/panel-config.json", (HttpContext c) =>
         {
             c.Response.Headers.CacheControl = "no-store";
@@ -186,6 +203,13 @@ public sealed class HubHost : IAsyncDisposable
 
         Static(app, "/hub", _o.AdminRoot, spa: false);
         Static(app, "", _o.PanelRoot, spa: true);
+    }
+
+    /// <summary>Eşleştirme anahtarının geri döndürülemez 12 haneli özeti (yerel ağda kendi bilgisayarını tanımak için).</summary>
+    public static string TokenFingerprint(string token)
+    {
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("studiohub-id:" + token));
+        return Convert.ToHexString(hash)[..12].ToLowerInvariant();
     }
 
     private static void Static(WebApplication app, string prefix, string root, bool spa)
@@ -282,7 +306,8 @@ public sealed class HubHost : IAsyncDisposable
 
         api.MapPost("/firewall", async () =>
         {
-            var steps = await _platform.RunElevatedAsync(new ElevatedRequest(FirewallTcp: [Settings.HubPort]));
+            // Hem StudioHub hem OBS WebSocket portu açılır: telefon Ortak Wi-Fi'de ikisine de ulaşabilsin.
+            var steps = await _platform.RunElevatedAsync(new ElevatedRequest(FirewallTcp: [Settings.HubPort, Settings.ObsWebSocketPort]));
             return Results.Json(new { steps, firewall = _platform.FirewallConfigured(Settings) });
         });
 

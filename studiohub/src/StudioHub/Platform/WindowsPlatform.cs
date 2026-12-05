@@ -65,7 +65,7 @@ public sealed class WindowsPlatform(Action openPanel) : IHubPlatform
                 using var p = Process.Start(psi)!;
                 var output = p.StandardOutput.ReadToEnd();
                 p.WaitForExit(5000);
-                _firewall = p.ExitCode == 0 && output.Contains(s.HubPort.ToString());
+                _firewall = p.ExitCode == 0 && output.Contains(s.HubPort.ToString()) && output.Contains(s.ObsWebSocketPort.ToString());
             }
             catch
             {

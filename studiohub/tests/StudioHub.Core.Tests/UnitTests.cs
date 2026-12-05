@@ -105,6 +105,33 @@ public class DispatcherTests
         await D.RunAsync(new PcAction { Op = "launch", Path = "\"C:\\Program Files\\App\\app.exe\" " });
         Assert.Equal("launch C:\\Program Files\\App\\app.exe", _pc.Calls.Single());
     }
+
+    [Fact]
+    public async Task FocusListsAndMatchesWindow()
+    {
+        var list = await D.RunAsync(new PcAction { Op = "focus", Mode = "list" });
+        Assert.True(list.Ok);
+        var ok = await D.RunAsync(new PcAction { Op = "focus", Query = "Unity" });
+        Assert.True(ok.Ok);
+        Assert.Contains("Unity", ok.Message);
+        var missing = await D.RunAsync(new PcAction { Op = "focus", Query = "OlmayanUygulama" });
+        Assert.False(missing.Ok);
+        Assert.False((await D.RunAsync(new PcAction { Op = "focus", Query = "   " })).Ok);
+    }
+
+    [Fact]
+    public async Task AppAudioListsAndControlsSessions()
+    {
+        var list = await D.RunAsync(new PcAction { Op = "appAudio", Mode = "list" });
+        Assert.True(list.Ok);
+        var set = await D.RunAsync(new PcAction { Op = "appAudio", App = "Spotify", Mode = "set", Value = 40 });
+        Assert.True(set.Ok);
+        Assert.Equal("%40", set.Message);
+        var muted = await D.RunAsync(new PcAction { Op = "appAudio", App = "Spotify", Mode = "toggleMute" });
+        Assert.True(muted.Ok);
+        Assert.Equal("Sessiz", muted.Message);
+        Assert.False((await D.RunAsync(new PcAction { Op = "appAudio", App = "Yok", Mode = "mute" })).Ok);
+    }
 }
 
 public class SettingsTests

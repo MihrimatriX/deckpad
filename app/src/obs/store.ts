@@ -29,12 +29,18 @@ export interface ObsState {
   muted: Record<string, boolean>;
   /** Ses kaynaklarının düzeyi (dB, OBS'te -100 = -∞). */
   volumes: Record<string, number>;
+  /** Ses kaynaklarının monitörleme türü (OBS_MONITORING_TYPE_*). */
+  monitors: Record<string, string>;
   record: { active: boolean; paused: boolean; timecode?: string };
   stream: { active: boolean; timecode?: string; kbps?: number; dropped?: number };
   replayBuffer: { active: boolean; available: boolean };
   virtualCam: boolean;
   transitions: string[];
   currentTransition?: string;
+  profiles: string[];
+  currentProfile?: string;
+  sceneCollections: string[];
+  currentSceneCollection?: string;
   /** anahtar: `${sahne}::${kaynak}` */
   sceneItems: Record<string, boolean>;
   /** anahtar: `${kaynak}::${filtre}` */
@@ -50,11 +56,14 @@ export const initialObsState: ObsState = {
   specialInputs: {},
   muted: {},
   volumes: {},
+  monitors: {},
   record: { active: false, paused: false },
   stream: { active: false },
   replayBuffer: { active: false, available: false },
   virtualCam: false,
   transitions: [],
+  profiles: [],
+  sceneCollections: [],
   sceneItems: {},
   filters: {},
 };

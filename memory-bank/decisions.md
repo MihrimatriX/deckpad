@@ -150,3 +150,14 @@ Kullanıcıya görünen her metin, BENİOKU'lar, hafıza bankası ve kod yorumla
 - **Seçenekler**: "Basit/Gelişmiş mod" anahtarı (esnek ama iki arayüzü sürdürmek gerekir); baştan tasarım (gereğinden büyük). Varsayılanı sadeleştirmek seçildi.
 - **Sınır**: telefonda kayıtlı deste kendiliğinden değişmez (kullanıcının düzenlemesi silinmesin); yeni düzen için Ayarlar › "Varsayılana dön". Sekme simgesi, stüdyo tuşunu gizleme, sade durum ekranı ve mikser adları eski destede de geçerli.
 
+### K-026 · v1.1.0 tam özellik seti: çoklu profil, akıllı tuşlar, WASAPI mikseri, pencere odaklama, HTTP LAN keşfi
+**Kaynak**: Kullanıcı (2026-12-04: beş paketin tamamını seçti) + Teknik (yöntem) · **Durum**: geçerli
+- **Bildirim (notify)**: OBS batch+`Sleep` yerine `obsClient.showNotification` yerel zamanlayıcı + nesil sayacı (`notifyGen`). Tuşu 5–15 sn kilitlemez, üst üste basılınca eski temizleyiciyi iptal eder; `prompt: true` ile basınca anlık mesaj sorar.
+- **Çoklu profil ve hazır desteler**: `useDeck` artık `deckpad.profiles.v2` altında profil listesi tutar (`deckpad.profile.v1`'den otomatik taşınır), `profile` alanı aktif profili göstermeyi sürdürür (geriye uyumlu). Hazır desteler (`deck/presets.ts`): Yayın, Ders ve Sunum, Oyun ve Kayıt. StudioHub `deck.json` aktif profili eşitlemeye devam eder.
+- **Akıllı tuşlar (`deck/widgets.ts`)**: geri sayım, kronometre ve sayaç yerelde çalışır (OBS olmadan da), isteğe bağlı OBS metin kaynağını canlı günceller; uzun basış sıfırlar. `DeckButton.longPressActions` ile aynı tuşta kısa/uzun basış çift eylemi.
+- **Yeni OBS eylemleri**: `volumeStep` (±dB), `monitor` (kulaklık monitörleme), `profile`, `sceneCollection`, `screenshot` (`GetRecordDirectory` + `SaveSourceScreenshot`).
+- **Gelişmiş PC kontrolü (StudioHub)**: `focus` (`EnumWindows` + `SetForegroundWindow`), `appAudio` (WASAPI `IAudioSessionManager2` / `ISimpleAudioVolume`, Mikser sayfasında OBS kanallarının altında), dışarıdan değişen Windows sesini telefonlara `volumeChanged` ile anlık itme (yalnız bağlı istemci varken 1,5 sn yoklama).
+- **Otomatik LAN keşfi (`GET /discover` + `app/src/hub/discover.ts`)**: UDP soketi yerine HTTP `/discover` + `SHA256("studiohub-id:" + token)` 12 haneli parmak izi. Ek yerel modül gerektirmez (K-002 korunur, Expo Go ve web'de çalışır), hiçbir gizli anahtar sızdırmaz.
+- **Güvenlik duvarı**: `/api/firewall` artık hem `HubPort` (4466) hem `ObsWebSocketPort` (4455) portlarını açar.
+
+

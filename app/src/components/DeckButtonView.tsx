@@ -127,6 +127,9 @@ export const DeckButtonView = memo(function DeckButtonView({
               Basılı tut
             </Text>
           ) : null}
+          {!button.confirm && !!button.longPressActions?.length && !editing ? (
+            <View style={[styles.dualDot, { top: r * 0.45, right: r * 0.45 }]} />
+          ) : null}
           {incomplete ? <Ionicons name="warning" size={16} color={navy.warning} style={[styles.corner, { top: r * 0.4, left: r * 0.4 }]} /> : null}
         </LinearGradient>
       </View>
@@ -233,6 +236,7 @@ const styles = StyleSheet.create({
   corner: { position: 'absolute' },
   holdFill: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(255,255,255,0.28)' },
   holdHint: { color: 'rgba(255,255,255,0.72)', fontFamily: font.medium, letterSpacing: 0.2 },
+  dualDot: { position: 'absolute', width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.55)' },
   editBadge: {
     position: 'absolute',
     top: -4,

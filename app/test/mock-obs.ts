@@ -69,6 +69,12 @@ export interface MockState {
   filters: Record<string, { name: string; enabled: boolean }[]>;
   transitions: string[];
   currentTransition: string;
+  profiles: string[];
+  currentProfile: string;
+  sceneCollections: string[];
+  currentSceneCollection: string;
+  monitors: Record<string, string>;
+  recordDirectory: string;
 }
 
 export function defaultMockState(): MockState {
@@ -98,6 +104,12 @@ export function defaultMockState(): MockState {
     filters: { Webcam: [{ name: 'Blur', enabled: false }] },
     transitions: ['Fade', 'Cut', 'Stinger'],
     currentTransition: 'Fade',
+    profiles: ['Yayın', 'Kayıt'],
+    currentProfile: 'Yayın',
+    sceneCollections: ['Ana Koleksiyon', 'Ders'],
+    currentSceneCollection: 'Ana Koleksiyon',
+    monitors: { 'Mic/Aux': 'OBS_MONITORING_TYPE_NONE', 'Desktop Audio': 'OBS_MONITORING_TYPE_NONE', Alkış: 'OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT' },
+    recordDirectory: '/tmp/obs-kayit',
   };
 }
 
@@ -367,6 +379,35 @@ export class MockObs {
         s.currentTransition = d.transitionName;
         this.emit('CurrentSceneTransitionChanged', { transitionName: d.transitionName });
         return this.ok();
+      case 'GetProfileList':
+        return this.ok({ currentProfileName: s.currentProfile, profiles: s.profiles });
+      case 'SetCurrentProfile':
+        if (!s.profiles.includes(d.profileName)) return this.fail('No profile');
+        s.currentProfile = d.profileName;
+        this.emit('CurrentProfileChanged', { profileName: d.profileName });
+        return this.ok();
+      case 'GetSceneCollectionList':
+        return this.ok({ currentSceneCollectionName: s.currentSceneCollection, sceneCollections: s.sceneCollections });
+      case 'SetCurrentSceneCollection':
+        if (!s.sceneCollections.includes(d.sceneCollectionName)) return this.fail('No collection');
+        s.currentSceneCollection = d.sceneCollectionName;
+        this.emit('CurrentSceneCollectionChanged', { sceneCollectionName: d.sceneCollectionName });
+        return this.ok();
+      case 'GetInputAudioMonitorType': {
+        const i = this.input(d.inputName);
+        if (!i?.audio) return this.fail('Not audio', 604);
+        return this.ok({ monitorType: s.monitors[i.name] ?? 'OBS_MONITORING_TYPE_NONE' });
+      }
+      case 'SetInputAudioMonitorType': {
+        const i = this.input(d.inputName);
+        if (!i?.audio) return this.fail('Not audio', 604);
+        s.monitors[i.name] = d.monitorType;
+        this.emit('InputAudioMonitorTypeChanged', { inputName: i.name, monitorType: d.monitorType });
+        return this.ok();
+      }
+      case 'GetRecordDirectory':
+        return this.ok({ recordDirectory: s.recordDirectory });
+      case 'SaveSourceScreenshot':
       case 'SetCurrentSceneTransitionDuration':
       case 'SetInputSettings':
       case 'TriggerHotkeyByName':

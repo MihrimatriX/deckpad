@@ -9,7 +9,21 @@ export type PcAction =
   | { op: 'media'; key: 'playPause' | 'next' | 'previous' | 'stop' }
   // get: hiçbir şeyi değiştirmeden düzeyi okur (eski StudioHub'lar tanımaz, hata döner).
   | { op: 'volume'; mode: 'get' | 'up' | 'down' | 'set' | 'mute' | 'unmute' | 'toggleMute'; value?: number }
-  | { op: 'slide'; dir: 'next' | 'previous' | 'first' | 'last' | 'start' | 'end' | 'black' };
+  | { op: 'slide'; dir: 'next' | 'previous' | 'first' | 'last' | 'start' | 'end' | 'black' }
+  | { op: 'focus'; mode?: 'list'; query?: string }
+  | { op: 'appAudio'; mode: 'list' | 'set' | 'up' | 'down' | 'mute' | 'unmute' | 'toggleMute'; app?: string; value?: number };
+
+export interface AppAudioInfo {
+  app: string;
+  title: string;
+  level: number;
+  muted: boolean;
+}
+
+export interface WindowInfo {
+  process: string;
+  title: string;
+}
 
 export interface PcResult {
   ok: boolean;
@@ -24,11 +38,13 @@ export interface HubState {
   error?: string;
   /** Bilgisayarın adı (StudioHub ayarlarındaki ad). */
   pcName?: string;
-  /** Son ses düzeyi; ses tuşlarında gösterilir. */
+  /** Son ses düzeyi; ses tuşlarında gösterilir (bilgisayardaki değişimler anlık itilir). */
   volume?: { level: number; muted: boolean };
+  /** Uygulama bazlı Windows ses oturumları (mikser ve uygulama sesi tuşları için). */
+  appAudio: AppAudioInfo[];
 }
 
-export const useHub = create<HubState>(() => ({ status: 'off' }));
+export const useHub = create<HubState>(() => ({ status: 'off', appAudio: [] }));
 
 export interface HubConfig {
   url: string;
@@ -85,7 +101,7 @@ export class HubClient {
       } catch {}
     }
     this.failAll('Bağlantı kapandı');
-    if (reset) useHub.setState({ status: 'off', error: undefined, pcName: undefined, volume: undefined });
+    if (reset) useHub.setState({ status: 'off', error: undefined, pcName: undefined, volume: undefined, appAudio: [] });
   }
 
   /** Uygulama öne gelince beklemeden yeniden dener; bağlıysa ses düzeyini tazeler (bilgisayarda değişmiş olabilir). */
@@ -106,6 +122,24 @@ export class HubClient {
     try {
       await this.run({ op: 'volume', mode: 'get' });
     } catch {}
+  }
+
+  /** Windows'ta ses çıkaran uygulamaların listesini çeker (mikser sayfası). */
+  async refreshAppAudio(): Promise<AppAudioInfo[]> {
+    try {
+      const r = await this.run({ op: 'appAudio', mode: 'list' });
+      if (r.ok && Array.isArray(r.data?.apps)) {
+        useHub.setState({ appAudio: r.data.apps });
+        return r.data.apps;
+      }
+    } catch {}
+    return [];
+  }
+
+  /** Bilgisayardaki açık görünür pencereleri listeler (pencereye odaklan eylemi için). */
+  async listWindows(): Promise<WindowInfo[]> {
+    const r = await this.run({ op: 'focus', mode: 'list' });
+    return r.ok && Array.isArray(r.data?.windows) ? r.data.windows : [];
   }
 
   onDeckChanged(fn: () => void) {
@@ -156,6 +190,10 @@ export class HubClient {
       }
       if (msg.t === 'deckChanged') {
         this.deckListeners.forEach((fn) => fn());
+        return;
+      }
+      if (msg.t === 'volumeChanged' && typeof msg.level === 'number' && typeof msg.muted === 'boolean') {
+        useHub.setState({ volume: { level: msg.level, muted: msg.muted } });
         return;
       }
       if (typeof msg.id === 'number') {
@@ -223,6 +261,14 @@ export class HubClient {
   async run(action: PcAction): Promise<PcResult> {
     const r = await this.request<{ ok: boolean; message?: string; data?: any }>({ t: 'run', action });
     if (r.ok && action.op === 'volume' && r.data) useHub.setState({ volume: { level: r.data.level, muted: r.data.muted } });
+    if (r.ok && action.op === 'appAudio' && action.mode !== 'list' && r.data?.app) {
+      const updated = r.data as AppAudioInfo;
+      useHub.setState((s) => ({
+        appAudio: s.appAudio.some((a) => a.app.toLowerCase() === updated.app.toLowerCase())
+          ? s.appAudio.map((a) => (a.app.toLowerCase() === updated.app.toLowerCase() ? updated : a))
+          : [...s.appAudio, updated],
+      }));
+    }
     return { ok: r.ok, message: r.message, data: r.data };
   }
 
