@@ -32,6 +32,7 @@ src/hub/discover.ts     yerel ağ keşfi: saf JS SHA-256 parmak izi + /discover 
 src/hub/sync.ts         startDeckSync: bağlanınca bilgisayardakini al (yoksa gönder), değişince 700 ms sonra gönder, düzenleme sırasında gelen uzak değişikliği erteler
 src/hub/pair.ts         studiohub://pair QR çözücü
 src/hub/keys.ts         KeyCombo doğrulamasının TS kopyası + COMMON_COMBOS (düzenleyicideki hazır kısayollar)
+src/chat/twitch.ts      Twitch sohbeti: ayrıştırma, yeniden bağlanma, silinen mesajlar, sessizlik denetimi
 src/panel.ts            ?mode=desktop|dock algılama, /panel-config.json okuma
 src/device.ts           StudioHub'da görünen cihaz adı (expo-constants deviceName); döngüsel içe aktarmayı kırmak için ayrı dosya
 src/deck/model.ts       DeckAction birleşimi (OBS + akıllı tuşlar + PC eylemleri), DeckButton (+ longPressActions), DeckPage/Profile,
@@ -52,12 +53,15 @@ src/components/         ui.tsx (Keycap, Sheet, Btn, Chip, Field…), DeckGrid (+
                         Mixer (MixerView: OBS kanalları + Windows uygulama sesleri, Meter, Fader), LivePreview (PreviewSplit), Chrome (TopBar,
                         StatusDisplay, PageTabs), ButtonEditor (+ uzun basış + başka sayfaya taşı), ActionEditor (OBS, akıllı tuş ve PC formları),
                         Sheets (Bağlantı + Ağda bul, Ayarlar + Profiller/Hazır desteler, Sayfa + sekme simgesi)
-test/                   mock-obs.ts, obs.test.ts (32), hub.test.ts (15, MockHub), layout.test.ts (3), serve-mock.ts
+test/                   mock-obs.ts, obs.test.ts (36), hub.test.ts (15, MockHub), layout.test.ts (3), chat.test.ts (4), serve-mock.ts
 ```
 
 ### Kalıplar
 - **Durum**: zustand v5. Seçici yeni nesne/dizi döndürüyorsa `useShallow` (yoksa sonsuz render).
-- **Otomatik sayfalar OBS'i izler** (K-021): profilde `autoScenesPageId` / `autoSfxPageId` doluysa `App.tsx` › `syncAutoPage` bağlanınca ve OBS'te sahne ya da kaynak listesi değişince (`scenes`, `inputs`) çalışır; alanlar silinmez. Kural `ops.ts` › `syncAutoButtons`: yalnız eksik adlar sona eklenir, tuş silinmez; değişiklik yoksa aynı diziyi döndürür (deste yeniden kaydedilmez). Sonuç `applyRemote` ile yazılır, geri alma geçmişine girmez. "Ses Efektleri" sahnesi sahne tuşlarından çıkarılır, efektler Türkçe sıralanır.
+- **Otomatik sayfalar OBS'i izler** (K-021): profilde `autoScenesPageId` / `autoSfxPageId` doluysa `App.tsx` › `syncAutoPage` bağlanınca ve OBS'te sahne ya da kaynak listesi değişince (`scenes`, `inputs`) çalışır; alanlar silinmez. Kural `ops.ts` › `syncAutoButtons`: daha önce görülmemiş (`profile.autoSeen`) adlar sona eklenir, tuş silinmez, kullanıcının sildiği geri gelmez; değişiklik yoksa aynı diziyi döndürür (deste yeniden kaydedilmez). Sonuç `applyRemote` ile yazılır, geri alma geçmişine girmez. "Ses Efektleri" sahnesi sahne tuşlarından çıkarılır, efektler Türkçe sıralanır. OBS'te ad değişince `obsClient.onRename` → `renameObs` bütün profillerdeki tuşları ve geri alma geçmişini günceller.
+- **Sohbet sayfası** (K-027): `DeckPage.kind === 'chat'` + `channel` → `ChatView`; bağlantı `src/chat/twitch.ts` (anonim, salt okunur IRC, wss).
+- **Bilgisayardan gelen deste** (K-027): `ops.ts` › `mergeHubDeck` profili kimlikle, yoksa adla bulur, yoksa ekler; etkin profili ezmez.
+- **Onay penceresi**: `Alert.alert` web'de boş işlevdir; her zaman `ui.tsx` › `confirmAction`.
 - **Panel modu**: `panelMode` varsa ayarlar /panel-config.json'dan gelir, `deckSync` zorla açık; başlıklar "OBS paneli" / "Masaüstü paneli".
 - **Mikser sayfası** (K-023, K-026): `DeckPage.kind === 'mixer'` ise `App.tsx` DeckGrid yerine `MixerView` çizer; tuş listesi boş kalır. OBS kanalları + StudioHub bağlıysa Windows uygulama sesleri (WASAPI).
 - **Canlı ses ve görüntü** (K-024): ölçerler yalnız mikser görünürken ve uygulama öndeyken (`MixerView` → `obsClient.setMeters(true/false)` → `reidentify` ile `InputVolumeMeters` aboneliği). Görüntüler `GetSourceScreenshot` (jpg, data URI): sahne tuşları `useSceneThumbs` ile 3 sn'de bir tek RequestBatch, önizleme `useLiveShot` ile 0,5 sn (stüdyo modunda önizleme 0,8 sn); bir tur bitmeden yenisi başlamaz. Hepsi `settings.sceneThumbs` kapalıysa, OBS bağlı değilse ya da uygulama arka plandaysa durur. Önizleme `pageShowsPreview(page, profile)`: `page.preview`, belirtilmemişse yalnız `autoScenesPageId` sayfası; düzenleme modunda gizli.
@@ -96,6 +100,7 @@ src/StudioHub (net10.0-windows; WPF, WinForms yalnız NotifyIcon için, WebView2
 src/StudioHub.DevServer   Linux/macOS'ta sahte platformla sunucu (Fakes.cs testlerde de kullanılır).
                           Ortam: OBS_CONFIG_DIR, HUB_ALL_LOCAL=1 (LAN'dan yönetime izin)
 tests/StudioHub.Core.Tests UnitTests.cs + HostTests.cs (48 test)
+tests/StudioHub.Windows.Tests gerçek Windows'ta odaklama, yazma, ses (CI `windows` işi)
 web/hub                   yönetim arayüzü: bağımlılıksız HTML/CSS/JS, Barlow TTF'leri yerel
 ```
 

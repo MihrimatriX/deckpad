@@ -61,6 +61,7 @@ Gerekenler: .NET 10 SDK, Node.js 20+ (panel için). Windows dışında da derlen
 # deponun kökünden
 cd app && npm run export:panel && cd ..                   # DeckPad web derlemesi → studiohub/web/panel
 dotnet test studiohub/tests/StudioHub.Core.Tests          # API, WebSocket, OBS ayarları
+dotnet test studiohub/tests/StudioHub.Windows.Tests       # yalnız Windows: gerçek pencere odaklama ve yazma
 dotnet run --project studiohub/src/StudioHub.DevServer    # Linux/macOS'ta sahte platformla geliştirme sunucusu
 dotnet publish studiohub/src/StudioHub -c Release -o studiohub/out/StudioHub   # Windows için tek StudioHub.exe, .NET gerektirmez
 ```

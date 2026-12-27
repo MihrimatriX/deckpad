@@ -1,6 +1,6 @@
 # İlerleme
 
-**Son güncelleme**: 2026-12-04
+**Son güncelleme**: 2026-12-27
 
 ## Sürüm geçmişi
 
@@ -18,11 +18,12 @@
 | mikser (2026-11-26) | Mikser sayfası (K-023): OBS ses kaynakları için sustur + kaydırıcı + dB; varsayılan destede ve "Mikser ekle" ile. |
 | sade arayüz (2026-12-04) | K-025: beş sabit simgeli sekme, 8 tuşlu Ana sayfa, sayfa tuşları kalktı, sade durum ekranı + sorun uyarıları, "Yayına al" yalnız stüdyo modunda, basılı tutarken dolan tuş, mikserde Türkçe adlar. |
 | v1.1.0 özellik paketi (2026-12-04) | K-026: 6 hata düzeltmesi, ±dB/monitör/profil/koleksiyon/ekran görüntüsü/anlık bildirim, çoklu profil + 3 hazır deste, geri sayım/kronometre/sayaç + çift eylem (kısa/uzun bas), WASAPI uygulama ses mikseri + pencere odaklama + canlı ses itme + HTTP LAN keşfi, GitHub Actions CI. |
+| son hâl paketi (2026-12-27) | K-027: paketler ve güvenlik açıkları, Twitch sohbeti, ad değişikliğini izleyen tuşlar, silinen tuşun geri gelmemesi, cihazlar arası profil koruması, panelde çalışmayan silme onayı, pencere odaklama, CI'da gerçek Windows testi ve sürüm derlemesi. |
 
 ## Doğrulanan
 
 **DeckPad**
-- 50 otomatik test (sahte OBS 32, sahte StudioHub 15, yerleşim 3); tsc temiz; `export:panel` temiz.
+- 58 otomatik test (2026-12-27); tsc temiz; `export:panel` temiz.
 - Web derlemesi gerçek OBS 30.0.2 (Linux, Xvfb) ve StudioHub DevServer'a bağlı çalıştı: sahne/efekt sayfaları doldu, bilgisayar tuşları StudioHub'a ulaştı (slayt, ses, Win+Shift+S), ses efekti tuşu OBS'te medyayı baştan çaldı, düzen bilgisayara eşitlendi.
 - APK derlendi; v2 imzası ve Hermes paketindeki yeni kod doğrulandı.
 - 2026-10-26, kullanıcının Windows 11'i: `npm ci`, tsc temiz, 24/24 test, `export:panel`.
@@ -41,8 +42,10 @@
 - 2026-11-27, ses ölçerleri ve canlı görüntü (K-024): 39/39 test, tsc temiz, `export:panel`.
 - 2026-12-04, sade arayüz (K-025): 43/43 test, tsc temiz, `export:panel`.
 - 2026-12-04, v1.1.0 tam özellik paketi (K-026): **50/50 test** (kilitlenmeyen + çakışma iptalli + anlık soran bildirim; ±dB, monitörleme, profil, koleksiyon, ekran görüntüsü; çift eylem; geri sayım/kronometre/sayaç + OBS metin yazıcısı; `removePage` `autoSfxPageId`, `transferButton`, 3 hazır deste; `pcFocus`, `pcAppAudio`, `volumeChanged` push, SHA-256 LAN keşfi), tsc temiz, `export:panel` temiz. **Gerçek telefonda ve gerçek Windows'ta (WASAPI, pencere odaklama) henüz denenmedi.**
+- 2026-12-27 (K-027): 58/58 test, tsc temiz, `npm audit` 0 (önce 11), expo-doctor 20/20, `export:panel`. Panel + DevServer + sahte OBS tarayıcıda: ad değişince tuş izledi, silinen tuş dönmedi, ikinci cihazın profili korundu, sohbet mesajı yayına gönderildi. Gerçek Twitch sunucusunda bağlantı ve kanala katılma (ham protokol) görüldü; **uygulama gerçek sohbet mesajıyla denenmedi**.
 
 **StudioHub**
+- 2026-12-27, GitHub Actions `windows-latest`: `WindowsPc` arka plandaki pencereyi öne getirdi ve içine metin yazdı; `release.yml` `StudioHub.exe` üretti. Ses testi "aygıt yok"u da kabul eder, WASAPI kanıtı değildir.
 - xUnit testleri (**48/48**): KeyCombo, eşleştirme, eylem doğrulama (focus ve appAudio dahil), ayarlar, ini düzenleme, OBS yapılandırma (eski/yeni WebSocket), sunucu uçları (`/discover` dahil), Host denetimi, WS kimlik doğrulama ve kilit, `volume get` son eylem koruması, `volumeChanged` itme, güvenlik duvarında 4466+4455, düzen paylaşımı. WPF ve DevServer 0 uyarı.
 - DevServer + gerçek OBS 30.0.2: "OBS'i hazırla" dosyaları OBS tarafından okundu (WebSocket açıldı, betik yüklendi).
 - Yayın çıktısı PE32+ GUI; WPF projesi Linux'ta derleniyor.
@@ -56,18 +59,18 @@
 - DeckPad gerçek telefonda: QR okutup bağlanma, dokunma/titreşim, arka plandan dönüş, LAN keşfi ("Ağda bul"). iOS. Emülatörde OBS/StudioHub bağlantısı.
 - Release'teki exe ve APK'nın başka bir bilgisayarda/telefonda sıfırdan kurulumu (SmartScreen, bilinmeyen kaynak akışı).
 - ExpoModulesV2 "does not implement Enumerable" (release/R8) uyarısının etkisi.
-- StudioHub gerçek Windows'ta: tepsi, SendInput, Core Audio, WASAPI uygulama sesleri (`IAudioSessionManager2`), pencere odaklama (`EnumWindows`/`SetForegroundWindow`), PowerPoint COM, netsh/UAC akışı.
+- StudioHub gerçek Windows'ta: tepsi, Core Audio, WASAPI uygulama sesleri (`IAudioSessionManager2`), PowerPoint COM, netsh/UAC akışı.
 - Betikteki sahne/efekt/slayt düğmeleri OBS 32+'da.
-- Canlı otomatik sayfa eşitlemesi telefonda; sahne yeniden adlandırma ve gerçek OBS'te Ses efektleri sayfası.
+- Canlı otomatik sayfa eşitlemesi telefonda; gerçek OBS'te sahne yeniden adlandırma ve gerçek OBS'te Ses efektleri sayfası.
 - OBS, StudioHub kapalıyken açılırsa OBS içindeki DeckPad panelinin sonradan kendiliğinden bağlanıp bağlanmadığı.
 - `kur.ps1`'in telefon takılı değilken uyarı verip StudioHub'ı yine açması (kod var, denenmedi).
-- Ekran görüntüleri eskidi: `docs/screenshots/studiohub-1-yonetim.png` (webcam kartı var) ve `obs-eklenti-ve-betik.png` (CamLink kaynağı ve kamera düğmesi var); yenilenmeli.
+- Ekran görüntüleri 2026-12-27'de sahte OBS ile yenilendi; `obs-eklenti-ve-betik.png` (CamLink kaynağı var), `deckpad-3-efektler.png` ve `deckpad-5-kisayol.png` hâlâ eski.
 
 ## Bilinen sorunlar ve sınırlar
 
 - Dikey ekranda tuşlar en çok 1,4 kat uzar; az tuşlu sayfalarda üstte/altta yine boşluk kalır.
 - İki cihaz aynı anda otomatik sayfa doldurursa ya da düzenlerse son yazan kazanır (düzenleme modundayken gelen uzak değişiklik artık düzenleme bitene dek ertelenir).
-- Otomatik sayfada OBS'te silinen ya da adı değişen sahnenin tuşu kalır (elle silinir); OBS'te duran bir sahnenin silinen tuşu sonraki eşitlemede geri gelir (K-021).
+- Otomatik sayfada OBS'te silinen sahnenin tuşu kalır (elle silinir). DeckPad bağlı değilken değişen ad izlenemez: eski tuş kalır, yenisi eklenir (K-027).
 - Yönetici olarak çalışan pencerelere tuş gönderilemez ve odaklanılamaz (UIPI).
 - Güvenlik duvarı durumu netsh ile 2 dk önbellekli; ilk sorguda "yok" görünebilir.
 - Eski kurulumlarda `%ProgramFiles%\StudioHub\driver` ve `%ProgramData%\obs-studio\plugins\camlink` kalabilir; StudioHub bunlara dokunmaz.

@@ -4,10 +4,11 @@
 
 **DeckPad** (`app/`): Expo SDK 58 · React Native 0.88 (New Architecture) · React 19.3 · TypeScript 6 (strict) · zustand 5 · obs-websocket-js 5 ·
 react-native-sortables · Reanimated 4 + worklets · Gesture Handler 3 · expo-secure-store, expo-camera (QR), expo-haptics, expo-keep-awake, expo-clipboard,
-expo-linear-gradient, expo-font, expo-constants · @expo-google-fonts/barlow(-semi-condensed) · web: react-dom 19.3.0, react-native-web 0.21, @expo/metro-runtime.
+expo-linear-gradient, expo-splash-screen, expo-font, expo-constants · @expo-google-fonts/barlow(-semi-condensed) · web: react-dom 19.3.0, react-native-web 0.21, @expo/metro-runtime.
+`overrides.minimatch` güvenlik açığı içindir; Expo düzeltilmiş sürümü getirince kaldır. SDK 59 yalnız `next` etiketinde (2026-12-27); Expo'nun sabitlediği paketler npm'deki en yeni sürüme çekilmez.
 Paket adı `dev.deckpad.app`. Test: Node test runner + tsx, `ws`.
 
-**StudioHub** (`studiohub/`): .NET 10 SDK · ASP.NET Core (Kestrel) · WPF + WinForms (yalnız NotifyIcon) · Microsoft.Web.WebView2 1.0.4258.31 · QRCoder 1.6.0 · xUnit 2.9.
+**StudioHub** (`studiohub/`): .NET 10 SDK · ASP.NET Core (Kestrel) · WPF + WinForms (yalnız NotifyIcon) · Microsoft.Web.WebView2 1.0.4443.33 · QRCoder 1.10.0 · xUnit 2.9.
 FFmpeg ve Unity Capture K-016 ile çıktı.
 
 **OBS**: hedef OBS 30.0+ (obs-websocket 5.3+). Betik obslua.
@@ -18,17 +19,18 @@ FFmpeg ve Unity Capture K-016 ile çıktı.
 # DeckPad
 cd app && npm ci
 npm run typecheck                  # tsc --noEmit -p .
-npm test                           # 50 test (obs.test.ts 32, hub.test.ts 15, layout.test.ts 3)
+npm test                           # 58 test
 npx tsx test/serve-mock.ts 4455    # elle deneme için sahte OBS
 npm run export:panel               # web derlemesi → ../studiohub/web/panel
 npx expo prebuild -p android && cd android && ./gradlew assembleRelease   # APK (~35 MB, hata ayıklama anahtarıyla imzalı)
 
 # StudioHub (kökten)
 dotnet test studiohub/tests/StudioHub.Core.Tests                     # 48 test
+dotnet test studiohub/tests/StudioHub.Windows.Tests                  # yalnız Windows (masaüstü oturumu gerekir)
 dotnet run --project studiohub/src/StudioHub.DevServer -- <veri> <panel> <hub> [obs-paketi]   # http://127.0.0.1:4466/hub/
 dotnet publish studiohub/src/StudioHub -c Release -o studiohub/out/dist                       # win-x64, self-contained; klasörde yalnız StudioHub.exe (~80 MB)
 
-# Sürüm: gh release create vX.Y.Z studiohub/out/dist/StudioHub.exe studiohub/out/dist/DeckPad.apk (adlar sabit; Pages bunlara bağlanır)
+# Sürüm: `vX.Y.Z` etiketini it → release.yml exe ve APK'yı derler, taslak sürüm açar; elle yayımla (adlar sabit; Pages bunlara bağlanır)
 
 # Windows'ta hepsi (panel + yayın C:\Apps\StudioHub + Başlat menüsü; -Apk: APK derle, telefona kur)
 .\scripts\kur.ps1 [-Apk] [-Target C:\Apps\StudioHub]
