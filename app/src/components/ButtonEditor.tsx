@@ -30,7 +30,7 @@ export function ButtonEditor({
 
   const set = (patch: Partial<DeckButton>) => setDraft({ ...draft, ...patch });
   const pageName = (id: string) => pages.find((p) => p.id === id)?.name ?? '?';
-  const otherPages = pages.filter((p) => p.id !== pageId && p.kind !== 'mixer');
+  const otherPages = pages.filter((p) => p.id !== pageId && !p.kind);
   const longActions = draft.longPressActions ?? [];
 
   const save = () => {

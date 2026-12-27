@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { defaultProfile } from './defaults';
 import { newId, type DeckProfile } from './model';
-import { validateProfile } from './ops';
+import { mergeHubDeck, renameObsName, validateProfile } from './ops';
 
 export * from './ops';
 
@@ -32,8 +32,12 @@ interface DeckStore {
   mutate: (fn: (p: DeckProfile) => DeckProfile) => void;
   undo: () => void;
   replaceProfile: (p: DeckProfile) => void;
-  /** Dışarıdan gelen düzen (bilgisayar ya da OBS eşitlemesi): geçmişe eklenmez, açık sayfa korunur. */
+  /** OBS kaynaklı değişiklik: aktif profile yazılır, geçmişe eklenmez, açık sayfa korunur. */
   applyRemote: (p: DeckProfile) => void;
+  /** Bilgisayardan gelen düzen: kendi profiline yazılır (yoksa eklenir) ve o profile geçilir. */
+  applyHubDeck: (p: DeckProfile, hasId: boolean) => void;
+  /** OBS'te adı değişen sahne ya da kaynağı bütün profillerdeki tuşlarda izler. */
+  renameObs: (from: string, to: string) => void;
   /** Kayıtlı başka bir profile geçer. */
   switchProfile: (id: string) => void;
   /** Yeni bir profil (ör. hazır deste) ekler ve onu aktif eder. */
@@ -130,6 +134,20 @@ export const useDeck = create<DeckStore>((set, get) => {
       const fixed = { ...p, id };
       const profiles = get().profiles.map((x) => (x.id === id ? fixed : x));
       syncActive(profiles, id);
+    },
+
+    applyHubDeck: (p, hasId) => {
+      const r = mergeHubDeck(get().profiles, get().activeProfileId, p, hasId);
+      // Başka profile geçildiyse geri alma geçmişi eski profile aittir.
+      syncActive(r.profiles, r.activeId, r.activeId === get().activeProfileId ? undefined : { history: [] });
+    },
+
+    renameObs: (from, to) => {
+      const cur = get().profiles;
+      const profiles = cur.map((x) => renameObsName(x, from, to));
+      // Geri alma da eski ada dönmesin.
+      if (profiles.some((x, i) => x !== cur[i]))
+        syncActive(profiles, get().activeProfileId, { history: get().history.map((x) => renameObsName(x, from, to)) });
     },
 
     replaceProfile: (p) => {

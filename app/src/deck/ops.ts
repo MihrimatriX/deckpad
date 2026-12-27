@@ -1,4 +1,4 @@
-import { newId, type DeckButton, type DeckPage, type DeckProfile } from './model';
+import { newId, type DeckAction, type DeckButton, type DeckPage, type DeckProfile } from './model';
 
 // ---------- Saf yardımcılar (mutate içinde kullanılır) ----------
 
@@ -68,7 +68,7 @@ export const transferButton = (
   if (fromPageId === toPageId) return p;
   const src = p.pages.find((pg) => pg.id === fromPageId);
   const dst = p.pages.find((pg) => pg.id === toPageId);
-  if (!src || !dst || dst.kind === 'mixer') return p;
+  if (!src || !dst || dst.kind) return p;
   const btn = src.buttons.find((b) => b.id === buttonId);
   if (!btn) return p;
   const placed: DeckButton = copy
@@ -104,6 +104,7 @@ export const movePage = (p: DeckProfile, pageId: string, dir: -1 | 1): DeckProfi
  * - `names`: OBS'teki adlar, OBS'teki sırayla (sahneler ya da "Ses Efektleri" sahnesinin kaynakları).
  * - `bound`: tuş bir OBS adına bağlıysa o adı, değilse undefined döner.
  * - `make`: verilen adlar için yeni tuşlar üretir.
+ * - `seen`: sayfaya daha önce eklenmiş adlar; tuşu yoksa kullanıcı silmiştir, geri getirilmez.
  * Değişiklik yoksa `buttons` dizisinin kendisini döndür: çağıran yer bunu "dokunma" diye okur
  * (yoksa her OBS olayında deste yeniden kaydedilir ve bilgisayara gönderilir).
  */
@@ -112,12 +113,65 @@ export function syncAutoButtons(
   names: string[],
   bound: (b: DeckButton) => string | undefined,
   make: (names: string[]) => DeckButton[],
+  seen: string[] = [],
 ): DeckButton[] {
-  // ponytail: yalnız eksikler eklenir, hiçbir tuş silinmez. OBS'te silinen ya da adı değişen sahnenin tuşu kalır
-  // (elle silinir), kullanıcının sildiği tuş ise geri gelir; rahatsız ederse profile "görülen adlar" listesi eklenir.
-  const have = new Set(buttons.map(bound));
+  // Yalnız eksikler eklenir, hiçbir tuş silinmez: OBS'te silinen sahnenin tuşu kalır (elle silinir).
+  // Adı değişen sahne `renameObsName` ile izlenir.
+  const have = new Set([...buttons.map(bound), ...seen]);
   const missing = names.filter((n) => !have.has(n));
   return missing.length ? [...buttons, ...make(missing)] : buttons;
+}
+
+const renameInAction = (a: DeckAction, from: string, to: string): DeckAction => {
+  const o = a as Record<string, unknown>;
+  const hit = (['scene', 'source', 'input', 'obsSource'] as const).filter((k) => o[k] === from);
+  return hit.length ? ({ ...a, ...Object.fromEntries(hit.map((k) => [k, to])) } as DeckAction) : a;
+};
+
+const mapSame = <T>(arr: T[], fn: (x: T) => T): T[] => {
+  const next = arr.map(fn);
+  return next.some((x, i) => x !== arr[i]) ? next : arr;
+};
+
+/**
+ * OBS'te bir sahnenin ya da kaynağın adı değişince ona bağlı tuşları yeni ada taşır (sahne ve kaynak adları aynı ad alanında).
+ * Etiketi OBS adıyla aynı olan tuşun etiketi de değişir; kullanıcının verdiği etiket korunur.
+ * Bağlı tuş yoksa profilin kendisini döndürür.
+ */
+export function renameObsName(p: DeckProfile, from: string, to: string): DeckProfile {
+  const pages = mapSame(p.pages, (pg) => {
+    const buttons = mapSame(pg.buttons, (b) => {
+      const actions = mapSame(b.actions, (a) => renameInAction(a, from, to));
+      const long = b.longPressActions && mapSame(b.longPressActions, (a) => renameInAction(a, from, to));
+      if (actions === b.actions && long === b.longPressActions) return b;
+      return { ...b, actions, ...(long ? { longPressActions: long } : {}), label: b.label === from ? to : b.label };
+    });
+    return buttons === pg.buttons ? pg : { ...pg, buttons };
+  });
+  const autoSeen = p.autoSeen && mapSame(p.autoSeen, (n) => (n === from ? to : n));
+  return pages === p.pages && autoSeen === p.autoSeen ? p : { ...p, pages, ...(autoSeen ? { autoSeen } : {}) };
+}
+
+/**
+ * Bilgisayardan gelen düzeni profil kütüphanesine yerleştirir. Aynı kimlikli profil güncellenir, yoksa aynı adlı olan;
+ * ikisi de yoksa yeni profil olarak eklenir. Böylece başka cihazda profil değiştirmek buradaki farklı bir profili ezmez.
+ * `hasId` false ise (kimliksiz eski düzen) aktif profil güncellenir.
+ */
+export function mergeHubDeck(
+  profiles: DeckProfile[],
+  activeId: string,
+  incoming: DeckProfile,
+  hasId: boolean,
+): { profiles: DeckProfile[]; activeId: string } {
+  if (!hasId) return { activeId, profiles: profiles.map((p) => (p.id === activeId ? { ...incoming, id: activeId } : p)) };
+  const active = profiles.find((p) => p.id === activeId);
+  const target =
+    profiles.find((p) => p.id === incoming.id) ??
+    (active?.name === incoming.name ? active : profiles.find((p) => p.name === incoming.name));
+  return {
+    activeId: incoming.id!,
+    profiles: target ? profiles.map((p) => (p === target ? incoming : p)) : [...profiles, incoming],
+  };
 }
 
 /** İçe aktarılan JSON'u doğrular; bozuk alanları düzeltir. */
@@ -128,7 +182,8 @@ export function validateProfile(raw: any): DeckProfile {
     id: String(pg.id || newId()),
     name: String(pg.name || 'Sayfa'),
     ...(typeof pg.icon === 'string' && pg.icon ? { icon: pg.icon } : {}),
-    ...(pg.kind === 'mixer' ? { kind: 'mixer' as const } : {}),
+    ...(pg.kind === 'mixer' || pg.kind === 'chat' ? { kind: pg.kind } : {}),
+    ...(typeof pg.channel === 'string' && pg.channel ? { channel: pg.channel } : {}),
     ...(typeof pg.preview === 'boolean' ? { preview: pg.preview } : {}),
     cols: clamp(Number(pg.cols) || 3, 1, 8),
     rows: clamp(Number(pg.rows) || 4, 1, 10),
@@ -155,6 +210,7 @@ export function validateProfile(raw: any): DeckProfile {
     pages,
     autoScenesPageId: typeof raw.autoScenesPageId === 'string' ? raw.autoScenesPageId : undefined,
     autoSfxPageId: typeof raw.autoSfxPageId === 'string' ? raw.autoSfxPageId : undefined,
+    ...(Array.isArray(raw.autoSeen) ? { autoSeen: raw.autoSeen.filter((n: any) => typeof n === 'string') } : {}),
   };
 }
 

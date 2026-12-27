@@ -7,7 +7,7 @@ import { useObs } from '../src/obs/store';
 import { parseObsQr } from '../src/obs/qr';
 import { buttonState, runButton } from '../src/deck/run';
 import { pageIcon, pageShowsPreview, studioOnly, type DeckButton } from '../src/deck/model';
-import { syncAutoButtons, validateProfile } from '../src/deck/ops';
+import { mergeHubDeck, renameObsName, syncAutoButtons, validateProfile } from '../src/deck/ops';
 import { defaultProfile, sceneButtons, sceneOf } from '../src/deck/defaults';
 import { MockObs } from './mock-obs';
 import { meterPos, nextMeter, useMeters } from '../src/obs/meters';
@@ -171,6 +171,44 @@ describe('DeckPad ↔ OBS', () => {
     await waitFor(() => useObs.getState().sceneItems['Kamera::Logo'] === false);
   });
 
+  test('ad değişimi ve silinip yeniden eklenen kaynak: göster/gizle doğru öğeye gider', async () => {
+    const vis = (scene: string, source: string) => btn([{ type: 'sourceVisibility', scene, source, mode: 'toggle' }]);
+    const before = obs.state.items.Oyun[0].enabled;
+    await runButton(vis('Oyun', 'Webcam'), ctx);
+    assert.equal(obs.state.items.Oyun[0].enabled, !before);
+
+    // Kaynak silinip yeniden eklendi: OBS yeni kimlik verir.
+    obs.state.items.Oyun = [{ id: 9, source: 'Webcam', enabled: true }];
+    obs.emit('SceneItemRemoved', { sceneName: 'Oyun', sceneUuid: '', sourceName: 'Webcam', sourceUuid: '', sceneItemId: 1 });
+    obs.emit('SceneItemCreated', { sceneName: 'Oyun', sceneUuid: '', sourceName: 'Webcam', sourceUuid: '', sceneItemId: 9, sceneItemIndex: 0 });
+    await waitFor(() => useObs.getState().sceneItems['Oyun::Webcam'] === undefined);
+    assert.deepEqual(await runButton(vis('Oyun', 'Webcam'), ctx), []);
+    assert.equal(obs.state.items.Oyun[0].enabled, false);
+    await waitFor(() => useObs.getState().sceneItems['Oyun::Webcam'] === false);
+
+    // Sahne adı değişti: tuşlar haberdar edilir, bilinen durum yeni ada taşınır.
+    const renames: string[][] = [];
+    obsClient.onRename = (a, b) => {
+      renames.push([a, b]);
+      assert.ok(!useObs.getState().scenes.includes(b), 'tuşlar sahne listesinden önce güncellenir');
+    };
+    const rename = (from: string, to: string) => {
+      obs.state.scenes = obs.state.scenes.map((x) => (x === from ? to : x));
+      obs.state.items[to] = obs.state.items[from];
+      delete obs.state.items[from];
+      obs.emit('SceneNameChanged', { sceneUuid: '', oldSceneName: from, sceneName: to });
+    };
+    rename('Oyun', 'Oyun 2');
+    await waitFor(() => useObs.getState().scenes.includes('Oyun 2'));
+    assert.deepEqual(renames, [['Oyun', 'Oyun 2']]);
+    assert.equal(useObs.getState().sceneItems['Oyun 2::Webcam'], false);
+    assert.deepEqual(await runButton(vis('Oyun 2', 'Webcam'), ctx), []);
+    assert.equal(obs.state.items['Oyun 2'][0].enabled, true);
+    obsClient.onRename = undefined;
+    rename('Oyun 2', 'Oyun');
+    await waitFor(() => useObs.getState().scenes.includes('Oyun'));
+  });
+
   test('filtre aç/kapat ve olayla durum güncellemesi', async () => {
     const blur = btn([{ type: 'filter', source: 'Webcam', filter: 'Blur', mode: 'toggle' }]);
     assert.deepEqual(await runButton(blur, ctx), []);
@@ -328,7 +366,55 @@ describe('yardımcılar', () => {
     const next = syncAutoButtons(page, ['Kamera', 'Oyun'], sceneOf, sceneButtons);
     assert.ok(next.includes(home), 'OBS adına bağlı olmayan tuşlar korunur');
     assert.deepEqual(next.map(sceneOf).filter(Boolean), ['Kamera', 'Oyun']);
+    assert.equal(syncAutoButtons(page, ['Kamera', 'Oyun'], sceneOf, sceneButtons, ['Kamera', 'Oyun']), page, 'kullanıcının sildiği tuş geri gelmez');
   });
+});
+
+test('OBS\'te ad değişince tuşlar yeni adı izler, kullanıcının etiketi korunur', () => {
+  const p = defaultProfile();
+  p.autoSeen = ['Kamera', 'Oyun'];
+  p.pages[1].buttons = [
+    ...sceneButtons(['Kamera', 'Oyun']),
+    btn([{ type: 'sourceVisibility', scene: 'Kamera', source: 'Logo', mode: 'toggle' }], { label: 'Logom', longPressActions: [{ type: 'scene', scene: 'Kamera' }] }),
+  ];
+  const r = renameObsName(p, 'Kamera', 'Kamera 1');
+  const [cam, game, logo] = r.pages[1].buttons;
+  assert.equal(sceneOf(cam), 'Kamera 1');
+  assert.equal(cam.label, 'Kamera 1');
+  assert.equal(game, p.pages[1].buttons[1], 'ilgisiz tuş aynı nesne kalır');
+  assert.equal(logo.label, 'Logom');
+  assert.deepEqual(logo.actions[0], { type: 'sourceVisibility', scene: 'Kamera 1', source: 'Logo', mode: 'toggle' });
+  assert.deepEqual(logo.longPressActions, [{ type: 'scene', scene: 'Kamera 1' }]);
+  assert.deepEqual(r.autoSeen, ['Kamera 1', 'Oyun']);
+  assert.equal(renameObsName(p, 'yok', 'x'), p, 'bağlı tuş yoksa profil aynen kalır');
+  assert.deepEqual(validateProfile(JSON.parse(JSON.stringify(r))).autoSeen, ['Kamera 1', 'Oyun']);
+});
+
+test('bilgisayardan gelen düzen başka profili ezmez', () => {
+  const prof = (id: string, name: string) => ({ ...defaultProfile(), id, name });
+  const lib = [prof('a', 'Yayın'), prof('b', 'Ders')];
+  // Aynı kimlik: o profil güncellenir ve açılır.
+  const b2 = prof('b', 'Ders');
+  assert.deepEqual(mergeHubDeck(lib, 'a', b2, true), { activeId: 'b', profiles: [lib[0], b2] });
+  // Bilinmeyen kimlik, aynı ad: yerel kopyanın yerine geçer (çoğalmaz).
+  const c = prof('c', 'Yayın');
+  assert.deepEqual(mergeHubDeck(lib, 'a', c, true), { activeId: 'c', profiles: [c, lib[1]] });
+  // Tamamen yeni: eklenir, hiçbir profil kaybolmaz.
+  const d = prof('d', 'Oyun');
+  assert.deepEqual(mergeHubDeck(lib, 'a', d, true), { activeId: 'd', profiles: [...lib, d] });
+  // Kimliksiz eski düzen: aktif profil.
+  const old = mergeHubDeck(lib, 'a', prof('x', 'Eski'), false);
+  assert.equal(old.activeId, 'a');
+  assert.deepEqual(old.profiles.map((x) => [x.id, x.name]), [['a', 'Eski'], ['b', 'Ders']]);
+});
+
+test('sohbet sayfası: türü ve kanalı içe aktarmada korunur, tuş taşınamaz', async () => {
+  const { addPage, transferButton } = await import('../src/deck/ops');
+  const { profile, id } = addPage(defaultProfile(), 'Sohbet', 'chat');
+  profile.pages.at(-1)!.channel = 'kanal';
+  const pg = validateProfile(JSON.parse(JSON.stringify(profile))).pages.at(-1)!;
+  assert.deepEqual([pg.kind, pg.channel, pageIcon(pg, profile, 5)], ['chat', 'kanal', 'chatbubbles']);
+  assert.equal(transferButton(profile, profile.pages[0].id, profile.pages[0].buttons[0].id, id), profile);
 });
 
 test('mikserde OBS\'in İngilizce adları Türkçe görünür, kullanıcının adı korunur', () => {

@@ -45,6 +45,9 @@ export function MixerView({ editing }: { editing: boolean }) {
   useEffect(() => {
     if (hubStatus !== 'connected' || !active) return;
     void hubClient.refreshAppAudio();
+    // Mikser açıkken yeni başlayan ya da kapanan uygulamalar kendiliğinden görünsün.
+    const t = setInterval(() => void hubClient.refreshAppAudio(), 5000);
+    return () => clearInterval(t);
   }, [hubStatus, active]);
 
   // Ses efektleri sahnesindeki klipler mikserde gösterilmez.

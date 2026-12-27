@@ -14,6 +14,7 @@ import { ActivityIndicator, AppState, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { ButtonEditor } from './src/components/ButtonEditor';
+import { ChatView } from './src/components/Chat';
 import { PageTabs, TopBar } from './src/components/Chrome';
 import { DeckGrid } from './src/components/DeckGrid';
 import { PreviewSplit } from './src/components/LivePreview';
@@ -63,7 +64,8 @@ function Chassis({ children }: { children: ReactNode }) {
 }
 
 function KeepAwake() {
-  useKeepAwake('deckpad');
+  // Tarayıcı ekran kilidi vermediyse (izin yok, sekme arkada) kapanışta hata fırlatmasın.
+  useKeepAwake('deckpad', { suppressDeactivateWarnings: true });
   return null;
 }
 
@@ -77,11 +79,14 @@ function syncAutoPage(
   const deck = useDeck.getState();
   const page = deck.profile.pages.find((p) => p.id === pageId);
   if (!page) return;
-  const buttons = syncAutoButtons(page.buttons, names, bound, make);
-  if (buttons === page.buttons) return;
-  deck.applyRemote(
-    updatePage(deck.profile, pageId, (pg) => ({ ...pg, buttons, rows: Math.max(pg.rows, Math.ceil(buttons.length / pg.cols)) })),
-  );
+  const seen = deck.profile.autoSeen ?? [];
+  const buttons = syncAutoButtons(page.buttons, names, bound, make, seen);
+  const fresh = names.filter((n) => !seen.includes(n));
+  if (buttons === page.buttons && !fresh.length) return;
+  deck.applyRemote({
+    ...updatePage(deck.profile, pageId, (pg) => ({ ...pg, buttons, rows: Math.max(pg.rows, Math.ceil(buttons.length / pg.cols)) })),
+    autoSeen: [...seen, ...fresh],
+  });
 }
 
 function Main() {
@@ -103,6 +108,7 @@ function Main() {
     void (async () => {
       await Promise.all([useSettings.getState().load(), useDeck.getState().load()]);
       startDeckSync();
+      obsClient.onRename = useDeck.getState().renameObs;
 
       // Bilgisayardaki panel: bağlantı bilgileri StudioHub'dan gelir, düzen bilgisayarda tutulur.
       const panel = panelMode ? await loadPanelConfig() : null;
@@ -194,8 +200,8 @@ function Main() {
         onSettings={() => setSheet('settings')}
         onPageSettings={() => setSheet('page')}
         onAddButton={() =>
-          page?.kind === 'mixer'
-            ? toast('Mikser sayfasına tuş eklenmez. Tuş eklemek için başka bir sayfaya geç.')
+          page?.kind
+            ? toast('Bu sayfaya tuş eklenmez. Tuş eklemek için başka bir sayfaya geç.')
             : setEditing({
                 isNew: true,
                 button: { id: newId(), label: '', color: '#1B2D55', actions: [] },
@@ -205,6 +211,8 @@ function Main() {
       <View style={styles.gridArea}>
         {page?.kind === 'mixer' ? (
           <MixerView editing={deckEditing} />
+        ) : page?.kind === 'chat' ? (
+          <ChatView page={page} />
         ) : page ? (
           // Düzenlerken önizleme gizlenir: sürükleme için yer kalsın, gereksiz görüntü istenmesin.
           <PreviewSplit show={!deckEditing && pageShowsPreview(page, profile)}>
