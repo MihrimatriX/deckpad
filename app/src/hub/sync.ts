@@ -30,7 +30,8 @@ export async function pullDeck(seedIfEmpty: boolean): Promise<'pulled' | 'same' 
   }
   applyingRemote = true;
   try {
-    useDeck.getState().applyRemote(profile);
+    const rawId = (deck as { id?: unknown }).id;
+    useDeck.getState().applyHubDeck(profile, typeof rawId === 'string' && !!rawId);
     lastJson = json;
   } finally {
     applyingRemote = false;
@@ -50,6 +51,11 @@ export function startDeckSync() {
 
   useHub.subscribe((s, prev) => {
     if (s.status === 'connected' && prev.status !== 'connected' && useSettings.getState().deckSync) {
+      // Düzenlerken bağlantı kopup gelirse bilgisayardaki düzen yarım çalışmayı ezmesin.
+      if (useDeck.getState().editing) {
+        pendingRemotePull = true;
+        return;
+      }
       pullDeck(true).catch((e) => toast(e?.message ?? 'Düzen eşitlenemedi', 'error'));
     }
   });

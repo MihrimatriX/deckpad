@@ -1,9 +1,10 @@
 # Aktif bağlam
 
-**Son güncelleme**: 2026-12-04
+**Son güncelleme**: 2026-12-27
 
 ## Şu an
 
+- **2026-12-27: son hâl paketi (K-027)**, dal `claude/clever-goodall-01rfyd`, PR #5. Paketler, güvenlik açıkları, Twitch sohbeti, izleyen tuşlar, Windows CI ve sürüm derlemesi. Birleştirme ve `v1.1.0` etiketi kullanıcıda.
 - **2026-11-26: camlink bağı koptu (K-022)**, dal `claude/project-thread-ulwtlh`. Kullanıcı: "camlink ile olan olayı doğrudan kopart burdan … amacım kullanımı kolay ve güçlü bir yayın paneli". `suite-contracts.md` → `contracts.md` (CamLink bölümleri çıktı), CLAUDE.md'ler, README, hafıza bankası; `ObsConfigurator`'daki eski `deckpad-camlink.lua` taşıma kodu ve testi silindi.
   - Kullanıcıyla kurulan plan: (1) camlink bağı ✓, (2) günlük pürüzler ve canlı geri bildirim (bilgisayar ses düzeyi tuşta, tanınmayan QR uyarısı, dikey ızgara boşluğu, kayıt/yayın süresi), (3) ses mikseri sayfası ve hazır desteler (yayın, ders, sunum), (4) S22'de uçtan uca deneme ve v1.1 sürümü.
 - **2026-11-26: plan 2. adım (günlük pürüzler) bitti**, aynı dal: bilgisayar ses tuşlarında düzey (`volume get`, contracts.md), dikey telefonda uzayan tuşlar (`deck/layout.ts`) ve iki satırlı durum ekranı (yayındaki sahne dahil), tanınmayan QR uyarısı (`obs/qr.ts` › `unknownQrHint`), `HubHost.Pair` dinlenen portu kullanır. Sırada 3. adım: ses mikseri sayfası ve hazır desteler.
@@ -43,10 +44,10 @@
 
 ## Sıradaki adımlar
 
-1. **Gerçek cihaz ve Windows doğrulaması + `v1.1.0` Release**: Windows'ta `.\scripts\kur.ps1 -Apk` ile yeni `StudioHub.exe` ve `DeckPad.apk` derle; Galaxy S22'de QR okutma, mikser (OBS + WASAPI uygulama sesleri), pencere odaklama, geri sayım/sayaç ve "Ağda bul" akışını dene; sonra `gh release create v1.1.0` ile yayımla.
+1. **Gerçek cihaz ve Windows doğrulaması + `v1.1.0` Release**: Windows'ta `.\scripts\kur.ps1 -Apk` ile yeni `StudioHub.exe` ve `DeckPad.apk` derle; Galaxy S22'de QR okutma, mikser (OBS + WASAPI uygulama sesleri), pencere odaklama, geri sayım/sayaç ve "Ağda bul" akışını dene; sonra PR birleşince `v1.1.0` etiketini it; `release.yml` taslak sürüm açar, denetleyip yayımla.
 2. ExpoModulesV2 "does not implement Enumerable" uyarısı (release, R8): hangi modül olduğu `mapping.txt`'ten bulunmalı; şimdilik görünür etkisi yok.
-3. Eskiyen ekran görüntülerini (`docs/screenshots/`) v1.1.0 arayüzüyle yenile.
-4. İsteğe bağlı: APK için kalıcı imza anahtarı (şu an hata ayıklama anahtarı: başka makinede derlenen APK güncelleme olarak kurulmaz); Twitch/YouTube canlı sohbet sekmesi.
+3. Karar bekleyen: otomasyon/tetikleyiciler (kuralı hangi cihaz çalıştıracak?), YouTube sohbeti (API anahtarı/OAuth), yayın geçmişi.
+4. İsteğe bağlı: APK için kalıcı imza anahtarı (şu an şablonun herkese açık hata ayıklama anahtarı; geçince eski kurulumun bir kez kaldırılması gerekir, anahtar GitHub Secrets'ta durmalı).
 
 ## Açık sorular
 

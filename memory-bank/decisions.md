@@ -111,7 +111,7 @@ Kullanıcıya görünen her metin, BENİOKU'lar, hafıza bankası ve kod yorumla
 - QR'daki OBS şifresi önce OBS'in kendi ayarından (`ObsConfigurator.ExistingPassword`), yoksa StudioHub ayarından gelir: "OBS'i hazırla" hiç çalışmasa ya da şifre OBS'te değişse de QR doğru.
 
 ### K-021 · Otomatik sayfalar OBS'i izler; kural: yalnız eksikleri ekle
-**Kaynak**: Kullanıcı ("OBS'i ve bilgisayarımı telefonumdan verimli ve kullanışlı şekilde kullanabileceğim bir hale getirmek istiyorum, kullanımı da oldukça kolay olmalı", 2026-11-15) + Teknik (yöntem ve kural) · **Durum**: geçerli; kural kullanıcıya soruldu, yanıt gelmeden varsayılan seçildi
+**Kaynak**: Kullanıcı ("OBS'i ve bilgisayarımı telefonumdan verimli ve kullanışlı şekilde kullanabileceğim bir hale getirmek istiyorum, kullanımı da oldukça kolay olmalı", 2026-11-15) + Teknik (yöntem ve kural) · **Durum**: geçerli; "Sınır" maddesinin yerini aldı: K-027
 - Sahneler ve Ses efektleri sayfaları bir kez dolup bırakmak yerine OBS'i izler: `autoScenesPageId` / `autoSfxPageId` silinmez; bağlanınca ve OBS'te sahne ya da kaynak listesi değişince `syncAutoPage` çalışır. Önceden OBS'e sonradan eklenen sahne ya da efekt telefona hiç gelmiyordu.
 - **Kural** (`ops.ts` › `syncAutoButtons`): OBS'te olup sayfada tuşu olmayan adlar sona eklenir; hiçbir tuş silinmez, sırası ve özelleştirmesi (etiket, renk) korunur.
 - OBS kaynaklı değişiklik `applyRemote` ile yazılır: geri alma geçmişine girmez (eski tek seferlik doldurma `mutate` ile giriyordu).
@@ -160,4 +160,11 @@ Kullanıcıya görünen her metin, BENİOKU'lar, hafıza bankası ve kod yorumla
 - **Otomatik LAN keşfi (`GET /discover` + `app/src/hub/discover.ts`)**: UDP soketi yerine HTTP `/discover` + `SHA256("studiohub-id:" + token)` 12 haneli parmak izi. Ek yerel modül gerektirmez (K-002 korunur, Expo Go ve web'de çalışır), hiçbir gizli anahtar sızdırmaz.
 - **Güvenlik duvarı**: `/api/firewall` artık hem `HubPort` (4466) hem `ObsWebSocketPort` (4455) portlarını açar.
 
-
+### K-027 · Son hâl paketi: sohbet sayfası, izleyen tuşlar, CI'dan sürüm
+**Kaynak**: Kullanıcı ("Burdaki tüm paketleri güncelle vulnerabilities çöz ve test et eksik birşey yada yapılsa yüksek olur felan dediğin birşey varsa yap … Nihai haline getirelim uygulamayı", 2026-12-27) + Teknik (kapsam ve yöntem) · **Durum**: geçerli
+- **Paketler**: Expo SDK 58'in önerdiği en yeni sürümler. SDK 59 henüz `next`; Expo'nun sabitlediği yerel modülleri elle ileri almak derlemeyi riske atar. Kalan açık `overrides.minimatch` ile kapatıldı (`npm audit fix --force` Expo 52'ye düşürüyordu).
+- **Twitch sohbeti**: anonim, salt okunur IRC; hesap ve anahtar istemez. YouTube API anahtarı/OAuth istediği için yapılmadı. İsteğe bağlı sayfa, varsayılan destede yok (K-025 sadeliği).
+- **Otomatik sayfa**: `autoSeen` ile silinen tuş geri gelmez; ad değişikliği tuşu korur. OBS'te silinen sahnenin tuşu hâlâ elle silinir.
+- **Çok cihaz**: gelen deste kendi profiline yazılır (`mergeHubDeck`), etkin başka profili ezmez.
+- **Sürüm**: `v*` etiketi taslak sürüm açar; yayımlama kararı kullanıcıda kalır.
+- **Yapılmadı**: otomasyon/tetikleyiciler (bağlı her cihaz ayrı tetikler, önce "kim çalıştırır" kararı gerekir), yayın geçmişi.

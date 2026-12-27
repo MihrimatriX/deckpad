@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, type ReactNode } from 'react';
 import {
+  Alert,
   Animated,
   KeyboardAvoidingView,
   Modal,
@@ -264,6 +265,20 @@ export function Stepper({ value, onChange, min, max, label }: { value: number; o
       </View>
     </View>
   );
+}
+
+// ---------- Onay ----------
+
+/** Geri dönüşü zor işler için onay. react-native-web'de `Alert.alert` hiçbir şey yapmaz; panelde tarayıcı onayı açılır. */
+export function confirmAction(title: string, message: string, action: string, onConfirm: () => void) {
+  if (Platform.OS === 'web') {
+    if (window.confirm(`${title}\n\n${message}`)) onConfirm();
+    return;
+  }
+  Alert.alert(title, message, [
+    { text: 'Vazgeç', style: 'cancel' },
+    { text: action, style: 'destructive', onPress: onConfirm },
+  ]);
 }
 
 // ---------- Bildirim ----------

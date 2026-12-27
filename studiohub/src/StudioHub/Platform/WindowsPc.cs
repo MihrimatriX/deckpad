@@ -156,7 +156,11 @@ internal static class WindowHelper
             : found.FirstOrDefault(x => x.info.Title.Contains(q, StringComparison.OrdinalIgnoreCase));
         if (match.hwnd == IntPtr.Zero) return null;
         if (IsIconic(match.hwnd)) ShowWindow(match.hwnd, SW_RESTORE);
-        SetForegroundWindow(match.hwnd);
+        // Windows, arka plandaki sürecin (tepsideki StudioHub) pencere öne getirmesini engeller; yalnız görev çubuğu yanıp söner.
+        // Son girdiyi üreten süreç bu kısıttan muaftır: hiçbir şey yapmayan boş bir fare girdisi yeterli.
+        SendInput(1, [new INPUT { type = INPUT_MOUSE }], Marshal.SizeOf<INPUT>());
+        if (!SetForegroundWindow(match.hwnd))
+            throw new InvalidOperationException($"Windows pencereyi öne getirmeye izin vermedi: {match.info.Title}");
         return match.info.Title;
     }
 

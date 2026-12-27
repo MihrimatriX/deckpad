@@ -66,8 +66,10 @@ export interface DeckPage {
   name: string;
   /** Alt sekmedeki simge (Ionicons adı). Belirtilmezse sayfanın türünden çıkarılır (`pageIcon`). */
   icon?: string;
-  /** "mixer": tuş yerine OBS'teki ses kaynaklarının kaydırıcıları gösterilir (tuş listesi boş kalır). */
-  kind?: 'mixer';
+  /** Tuş ızgarası olmayan sayfa türü (tuş listesi boş kalır): "mixer" ses kaydırıcıları, "chat" Twitch sohbeti. */
+  kind?: 'mixer' | 'chat';
+  /** Sohbet sayfasında izlenen Twitch kanalı. */
+  channel?: string;
   /** Tuşların üstünde (yatayda yanında) OBS'in canlı yayın görüntüsü. Belirtilmezse yalnız "Sahneler" sayfasında açık. */
   preview?: boolean;
   cols: number;
@@ -85,6 +87,8 @@ export interface DeckProfile {
   autoScenesPageId?: string;
   /** OBS'teki "Ses Efektleri" sahnesinin kaynaklarını izleyen sayfa. */
   autoSfxPageId?: string;
+  /** Otomatik sayfalara bir kez eklenmiş OBS adları: kullanıcı tuşu sildiyse yeniden eklenmez. */
+  autoSeen?: string[];
 }
 
 export const isPcAction = (a: DeckAction) => a.type.startsWith('pc');
@@ -93,12 +97,13 @@ export const isLocalAction = (a: DeckAction) =>
 
 /** Sayfada canlı önizleme gösterilir mi: açıkça seçilmediyse OBS sahnelerini izleyen sayfada açık. */
 export const pageShowsPreview = (page: DeckPage, profile: Pick<DeckProfile, 'autoScenesPageId'>) =>
-  page.kind !== 'mixer' && (page.preview ?? page.id === profile.autoScenesPageId);
+  !page.kind && (page.preview ?? page.id === profile.autoScenesPageId);
 
 /** Alt sekmedeki simge: sayfada seçilmişse o, yoksa sayfanın türüne göre. */
 export function pageIcon(page: DeckPage, profile: Pick<DeckProfile, 'autoScenesPageId' | 'autoSfxPageId'>, index: number): string {
   if (page.icon) return page.icon;
   if (page.kind === 'mixer') return 'options';
+  if (page.kind === 'chat') return 'chatbubbles';
   if (page.id === profile.autoScenesPageId) return 'albums';
   if (page.id === profile.autoSfxPageId) return 'musical-notes';
   return index === 0 ? 'home' : 'grid';
@@ -107,7 +112,7 @@ export function pageIcon(page: DeckPage, profile: Pick<DeckProfile, 'autoScenesP
 /** Sayfa ayarlarında seçilebilen sekme simgeleri. */
 export const PAGE_ICONS = [
   'home', 'albums', 'musical-notes', 'options', 'desktop', 'easel', 'game-controller',
-  'videocam', 'mic', 'radio', 'sparkles', 'layers', 'timer', 'bookmark', 'star', 'grid',
+  'videocam', 'mic', 'radio', 'chatbubbles', 'sparkles', 'layers', 'timer', 'bookmark', 'star', 'grid',
 ] as const;
 
 /**

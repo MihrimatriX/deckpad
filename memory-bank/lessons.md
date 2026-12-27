@@ -58,6 +58,15 @@ Belirti → neden → çözüm. Buradakilerin hepsi geliştirme sırasında ger�
 - **`android sdk install` "kuruldu" dedi ama paket DevKit'te yok; `%LOCALAPPDATA%\Android\Sdk` oluştu.** Kabuk, ortam değişkenleri ayarlanmadan önce açılmıştı; `ANDROID_HOME` boşken araç varsayılan klasöre kuruyor. → Her zaman `android --sdk=C:\Apps\DevKit\android-sdk sdk ...`.
 - **APK derlemesi `ninja: error: mkdir(CMakeFiles/reanimated.dir/C_/Users/...): No such file or directory` ile düşüyor.** Nesne yolu proje yolunu iki kez içeriyor ve 260 karakteri aşıyor. SDK'daki CMake paketleri (3.22.1 ve 3.31.4 denendi) ninja 1.10.2 ile geliyor, o da `LongPathsEnabled=1` olsa bile uzun yol açamıyor. CMake sürümünü yükseltmek çözmüyor. → ninja 1.12+ (uzun yol destekli) ya da projeyi kısa bir yola taşı. 2026-10-27'de çözüldü: Visual Studio 18'in kendi ninja'sı (1.13.2, `Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja`) `cmake\3.22.1\bin\ninja.exe`'nin yerine kopyalandı, eskisi `ninja-1.10.2.exe` olarak duruyor. CMake önbelleği aynı yolu tuttuğundan `.cxx` silmeye gerek yok.
 
+## Son hâl paketi (2026-12-27)
+
+- **Panelde "Sil" ve "Varsayılana dön" hiçbir şey yapmıyordu.** react-native-web'de `Alert.alert` boş işlev; hata da vermez. → `confirmAction` (web'de `window.confirm`).
+- **`SetForegroundWindow` arka plandaki süreçten reddedilir.** Windows ön plan kilidi. → Önce boş bir fare `SendInput`'u gönder, sonucu denetle, reddedilirse hata ver.
+- **expo-doctor `splash` alanına hata verdi.** SDK 58 şemasında yok. → `expo-splash-screen` eklentisi.
+- **`npm audit fix --force` Expo'yu eski ana sürüme düşürmek istedi.** → Geçişli paketi `overrides` ile yükselt, `expo-doctor` ve derlemeyle doğrula.
+- **Sahne öğesi silinip yeniden eklenince tuş eski kimlikle istek atıyordu.** → `SceneItemCreated`/`SceneItemRemoved` olaylarında kimliği yenile.
+- **"Hata ayıklama anahtarı makineye özgü" sanıldı, değilmiş.** Expo prebuild `~/.android/debug.keystore`'u değil şablonun içindeki sabit anahtarı kullanıyor. → İmzayı varsayma, sertifika özetini karşılaştır.
+
 ## Süreç
 
 - **Düzenleme uygulandı sanıldı ama dosya değişmemişti.** `ls ... && düzenle` zincirinde ilk komut başarısız olunca sonrakiler sessizce çalışmadı. → Düzenlemeden sonra testi/derlemeyi gerçekten çalıştır; zincirde başarısızlığı görünür kıl.

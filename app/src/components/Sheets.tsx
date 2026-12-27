@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { defaultProfile, muteButtons, sceneButtons } from '../deck/defaults';
 import { DECK_PRESETS } from '../deck/presets';
@@ -21,7 +21,8 @@ import { isWeb, panelMode } from '../panel';
 import { useSettings } from '../settings';
 import { deviceName } from '../device';
 import { font, navy, radius, space } from '../theme';
-import { Btn, Field, Hint, Keycap, Label, Sheet, Stepper, ToggleRow, toast } from './ui';
+import { ChannelForm } from './Chat';
+import { Btn, confirmAction, Field, Hint, Keycap, Label, Sheet, Stepper, ToggleRow, toast } from './ui';
 
 // ---------- Bağlantı ----------
 
@@ -453,10 +454,7 @@ export function SettingsSheet({ visible, onClose }: { visible: boolean; onClose:
               {profiles.length > 1 ? (
                 <Pressable
                   onPress={() =>
-                    Alert.alert('Profili sil', `"${pr.name}" profili silinecek.`, [
-                      { text: 'Vazgeç', style: 'cancel' },
-                      { text: 'Sil', style: 'destructive', onPress: () => deleteProfile(pr.id!) },
-                    ])
+                    confirmAction('Profili sil', `"${pr.name}" profili silinecek.`, 'Sil', () => deleteProfile(pr.id!))
                   }
                   hitSlop={8}
                   accessibilityLabel="Profili sil"
@@ -559,17 +557,10 @@ export function SettingsSheet({ visible, onClose }: { visible: boolean; onClose:
         icon="refresh"
         variant="danger"
         onPress={() =>
-          Alert.alert('Varsayılana dön', 'Aktif profildeki tüm sayfalar ve butonlar silinip varsayılan deste yüklenecek.', [
-            { text: 'Vazgeç', style: 'cancel' },
-            {
-              text: 'Sıfırla',
-              style: 'destructive',
-              onPress: () => {
-                replaceProfile(defaultProfile());
-                onClose();
-              },
-            },
-          ])
+          confirmAction('Varsayılana dön', 'Aktif profildeki tüm sayfalar ve butonlar silinip varsayılan deste yüklenecek.', 'Sıfırla', () => {
+            replaceProfile(defaultProfile());
+            onClose();
+          })
         }
       />
     </Sheet>
@@ -612,6 +603,8 @@ export function PageSheet({ visible, onClose }: { visible: boolean; onClose: () 
       </View>
       {page.kind === 'mixer' ? (
         <Hint>Mikser OBS ve Windows ses kaynaklarını kendiliğinden gösterir; ızgara ayarı yok.</Hint>
+      ) : page.kind === 'chat' ? (
+        <ChannelForm page={page} />
       ) : (
         <>
           <Stepper label="Sütun" value={page.cols} min={1} max={8} onChange={(cols) => set({ cols })} />
@@ -642,17 +635,10 @@ export function PageSheet({ visible, onClose }: { visible: boolean; onClose: () 
         variant="danger"
         disabled={profile.pages.length <= 1}
         onPress={() =>
-          Alert.alert('Sayfayı sil', `"${page.name}" ve içindeki ${page.buttons.length} buton silinecek.`, [
-            { text: 'Vazgeç', style: 'cancel' },
-            {
-              text: 'Sil',
-              style: 'destructive',
-              onPress: () => {
-                mutate((p) => removePage(p, page.id));
-                onClose();
-              },
-            },
-          ])
+          confirmAction('Sayfayı sil', `"${page.name}" ve içindeki ${page.buttons.length} buton silinecek.`, 'Sil', () => {
+            mutate((p) => removePage(p, page.id));
+            onClose();
+          })
         }
       />
     </Sheet>

@@ -43,6 +43,9 @@ class ObsController {
   /** `${sahne}::${sceneItemId}` -> kaynak adı */
   private itemNames = new Map<string, string>();
 
+  /** OBS'te sahne ya da kaynak adı değişince çağrılır (tuşların yeni adı izlemesi için). */
+  onRename?: (from: string, to: string) => void;
+
   constructor() {
     this.bindEvents();
     // Akıllı tuşların (geri sayım, sayaç) OBS metin kaynaklarını canlı güncellemesi için.
@@ -232,9 +235,36 @@ class ObsController {
     );
     o.on('InputCreated', () => void this.syncInputs());
     o.on('InputRemoved', () => void this.syncInputs());
-    o.on('InputNameChanged', () => {
-      this.itemIds.clear();
+    o.on('InputNameChanged', (e) => {
+      this.renameItems(e.oldInputName, e.inputName);
+      this.onRename?.(e.oldInputName, e.inputName);
       void this.syncInputs();
+    });
+    // Tuşlar listeden önce yeni ada geçer; yoksa otomatik sayfa yeni adı ikinci bir tuş olarak eklerdi.
+    o.on('SceneNameChanged', (e) => {
+      const ren = (n?: string) => (n === e.oldSceneName ? e.sceneName : n);
+      this.renameItems(e.oldSceneName, e.sceneName);
+      this.onRename?.(e.oldSceneName, e.sceneName);
+      setObs((s) => ({
+        scenes: s.scenes.map((n) => ren(n)!),
+        programScene: ren(s.programScene),
+        previewScene: ren(s.previewScene),
+      }));
+    });
+    // Kaynak silinip yeniden eklenirse kimliği değişir; eski kimlik saklanırsa göster/gizle tuşu hata verir.
+    o.on('SceneItemRemoved', (e) => {
+      const key = itemKey(e.sceneName, e.sourceName);
+      if (this.itemIds.get(key) === e.sceneItemId) this.itemIds.delete(key);
+      this.itemNames.delete(`${e.sceneName}::${e.sceneItemId}`);
+      setObs((s) => {
+        const { [key]: _gone, ...sceneItems } = s.sceneItems;
+        return { sceneItems };
+      });
+    });
+    o.on('SceneItemCreated', (e) => {
+      const key = itemKey(e.sceneName, e.sourceName);
+      if (!this.itemIds.has(key)) this.itemIds.set(key, e.sceneItemId);
+      this.itemNames.set(`${e.sceneName}::${e.sceneItemId}`, e.sourceName);
     });
     o.on('RecordStateChanged', (e) =>
       setObs((s) => ({
@@ -282,6 +312,27 @@ class ObsController {
       })),
     );
     o.on('ExitStarted', () => setObs({ status: 'connecting', error: 'OBS kapandı' }));
+  }
+
+  /** Saklanan sahne öğesi kimliklerini ve durumlarını yeni ada taşır; kimlikler ad değişince aynı kalır. */
+  private renameItems(from: string, to: string) {
+    const ren = (n: string) => (n === from ? to : n);
+    const sceneItems: Record<string, boolean> = {};
+    const old = useObs.getState().sceneItems;
+    const entries = [...this.itemNames].map(([k, source]) => {
+      const cut = k.lastIndexOf('::');
+      return { scene: k.slice(0, cut), id: Number(k.slice(cut + 2)), source };
+    });
+    this.itemIds.clear();
+    this.itemNames.clear();
+    for (const { scene, id, source } of entries) {
+      const key = itemKey(ren(scene), ren(source));
+      this.itemIds.set(key, id);
+      this.itemNames.set(`${ren(scene)}::${id}`, ren(source));
+      const was = old[itemKey(scene, source)];
+      if (was !== undefined) sceneItems[key] = was;
+    }
+    setObs({ sceneItems });
   }
 
   // ---------- Durum senkronu ----------

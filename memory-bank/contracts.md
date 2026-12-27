@@ -69,7 +69,7 @@ Kısayol adları: Ctrl/Alt/Shift/Win; A–Z, 0–9, F1–F24, Enter, Esc, Space/
 | `Ses Efektleri` | sahne (tüm sahnelere iç içe eklenir) | DeckPad "Ses efektleri" sayfası kendiliğinden dolar |
 | `Slaytlar` | sahne | DeckPad "Slaytlara geç" |
 | `Slayt gösterisi` | slideshow kaynağı (elle ilerletme) | DeckPad Önceki/Sonraki (`media next/previous`) |
-| `Bildirim` | boş metin kaynağı, OBS açılınca her sahneye eklenir (`Ses Efektleri` hariç) | DeckPad "Ekrana yazı göster" (`notify`), geri sayım ve sayaç kaynak seçeneği |
+| `Bildirim` | boş metin kaynağı, OBS açılınca her sahneye eklenir (`Ses Efektleri` hariç) | DeckPad "Ekrana yazı göster" (`notify`), geri sayım ve sayaç kaynak seçeneği, Sohbet sayfasında uzun basılan mesaj (8 sn) |
 | Başlangıç, Kamera, Ekran, Ara, Bitiş | önerilen sahneler (betik: `deckpad.lua`; "Kamera" boş gelir) | DeckPad "Sahneler" sayfası |
 
 OBS'te sahne ve kaynak adları **aynı ad alanındadır**: bir kaynağa sahneyle aynı adı verme.

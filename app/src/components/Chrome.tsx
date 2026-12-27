@@ -240,7 +240,7 @@ export function PageTabs() {
   const setPage = useDeck((s) => s.setPage);
   const editing = useDeck((s) => s.editing);
   const mutate = useDeck((s) => s.mutate);
-  // Beş ve daha az sayfa ekrana eşit genişlikte, kaydırmadan sığar (simge üstte, ad altta).
+  // Altı ve daha az sayfa ekrana eşit genişlikte, kaydırmadan sığar (simge üstte, ad altta).
   // Daha fazlası ya da düzenleme sırasında (sayfa ekle düğmeleri) şerit yatay kayar.
   const fixed = !editing && pages.length <= MAX_FIXED_TABS;
   // Yatayda yükseklik değerli: simge adın yanına geçer, sekme alçalır.
@@ -312,23 +312,26 @@ export function PageTabs() {
             <Text style={[styles.tabText, { color: navy.accent }]}>Sayfa ekle</Text>
           </Pressable>
         ) : null}
-        {editing && !pages.some((p) => p.kind === 'mixer') ? (
-          <Pressable
-            onPress={() => {
-              let id = '';
-              mutate((p) => {
-                const r = addPage(p, 'Mikser', 'mixer');
-                id = r.id;
-                return r.profile;
-              });
-              setPage(id);
-            }}
-            style={({ pressed }) => [styles.tabOff, styles.tabAdd, pressed && { opacity: 0.6 }]}
-          >
-            <Ionicons name="options" size={18} color={navy.accent} />
-            <Text style={[styles.tabText, { color: navy.accent }]}>Mikser ekle</Text>
-          </Pressable>
-        ) : null}
+        {editing
+          ? SPECIAL_PAGES.filter((sp) => !pages.some((p) => p.kind === sp.kind)).map((sp) => (
+              <Pressable
+                key={sp.kind}
+                onPress={() => {
+                  let id = '';
+                  mutate((p) => {
+                    const r = addPage(p, sp.name, sp.kind);
+                    id = r.id;
+                    return r.profile;
+                  });
+                  setPage(id);
+                }}
+                style={({ pressed }) => [styles.tabOff, styles.tabAdd, pressed && { opacity: 0.6 }]}
+              >
+                <Ionicons name={sp.icon} size={18} color={navy.accent} />
+                <Text style={[styles.tabText, { color: navy.accent }]}>{sp.name} ekle</Text>
+              </Pressable>
+            ))
+          : null}
       </ScrollView>
     </View>
   );
@@ -337,8 +340,14 @@ export function PageTabs() {
 /** Seçili olmayan sekmede simgenin çizgi hâli (varsa). */
 const outlineOf = (icon: string) => (`${icon}-outline` in Ionicons.glyphMap ? `${icon}-outline` : icon);
 
+/** Desteye en çok bir kez eklenen, tuşsuz sayfalar. */
+const SPECIAL_PAGES = [
+  { kind: 'mixer', name: 'Mikser', icon: 'options' },
+  { kind: 'chat', name: 'Sohbet', icon: 'chatbubbles' },
+] as const;
+
 /** Kaydırmadan, eşit genişlikte gösterilen en çok sekme sayısı. */
-const MAX_FIXED_TABS = 5;
+const MAX_FIXED_TABS = 6;
 
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: space.md, paddingTop: 6, paddingBottom: 10 },
