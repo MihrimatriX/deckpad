@@ -1,6 +1,6 @@
 # İlerleme
 
-**Son güncelleme**: 2026-12-27
+**Son güncelleme**: 2026-12-28
 
 ## Sürüm geçmişi
 
@@ -19,7 +19,8 @@
 | sade arayüz (2026-12-04) | K-025: beş sabit simgeli sekme, 8 tuşlu Ana sayfa, sayfa tuşları kalktı, sade durum ekranı + sorun uyarıları, "Yayına al" yalnız stüdyo modunda, basılı tutarken dolan tuş, mikserde Türkçe adlar. |
 | v1.1.0 özellik paketi (2026-12-04) | K-026: 6 hata düzeltmesi, ±dB/monitör/profil/koleksiyon/ekran görüntüsü/anlık bildirim, çoklu profil + 3 hazır deste, geri sayım/kronometre/sayaç + çift eylem (kısa/uzun bas), WASAPI uygulama ses mikseri + pencere odaklama + canlı ses itme + HTTP LAN keşfi, GitHub Actions CI. |
 | son hâl paketi (2026-12-27) | K-027: paketler ve güvenlik açıkları, Twitch sohbeti, ad değişikliğini izleyen tuşlar, silinen tuşun geri gelmemesi, cihazlar arası profil koruması, panelde çalışmayan silme onayı, pencere odaklama, CI'da gerçek Windows testi ve sürüm derlemesi. |
-| bağlantı ve eşitleme (2026-12-27) | K-028: kopunca takılı kalan tuş ve bağlanma, OBS ve StudioHub için canlılık denetimi, bağlantı yokken yapılan düzenlemenin korunması, profil adını değiştirme. Testler geçti, telefonda denenmedi. |
+| bağlantı ve eşitleme (2026-12-27) | K-028: kopunca takılı kalan tuş ve bağlanma, OBS ve StudioHub için canlılık denetimi, bağlantı yokken yapılan düzenlemenin korunması, profil adını değiştirme. Kullanıcı denedi, sorun bildirmedi. |
+| **v1.1.0 yayımı** (2026-12-28) | K-021…K-028 ilk kez Releases'ta: `StudioHub.exe`, `DeckPad.apk` (imza v1.0.0 ile aynı), Türkçe sürüm notu. |
 
 ## Doğrulanan
 
@@ -44,6 +45,7 @@
 - 2026-12-04, sade arayüz (K-025): 43/43 test, tsc temiz, `export:panel`.
 - 2026-12-04, v1.1.0 tam özellik paketi (K-026): **50/50 test** (kilitlenmeyen + çakışma iptalli + anlık soran bildirim; ±dB, monitörleme, profil, koleksiyon, ekran görüntüsü; çift eylem; geri sayım/kronometre/sayaç + OBS metin yazıcısı; `removePage` `autoSfxPageId`, `transferButton`, 3 hazır deste; `pcFocus`, `pcAppAudio`, `volumeChanged` push, SHA-256 LAN keşfi), tsc temiz, `export:panel` temiz. **Gerçek telefonda ve gerçek Windows'ta (WASAPI, pencere odaklama) henüz denenmedi.**
 - 2026-12-27 (K-027): 58/58 test, tsc temiz, `npm audit` 0 (önce 11), expo-doctor 20/20, `export:panel`. Panel + DevServer + sahte OBS tarayıcıda: ad değişince tuş izledi, silinen tuş dönmedi, ikinci cihazın profili korundu, sohbet mesajı yayına gönderildi. Gerçek Twitch sunucusunda bağlantı ve kanala katılma (ham protokol) görüldü; **uygulama gerçek sohbet mesajıyla denenmedi**.
+- 2026-12-28 (K-028): 64 test (kullanıcı ve CI), tsc temiz. Kullanıcı yayımdan önce denedi ve "sorun yok" dedi; telefon modeli ve tek tek hangi denemeler olduğu yazılmadı. `v1.1.0` indirme bağlantıları 200 ve dosya boyutları sürümdekiyle aynı.
 
 **StudioHub**
 - 2026-12-27, GitHub Actions `windows-latest`: `WindowsPc` arka plandaki pencereyi öne getirdi ve içine metin yazdı; `release.yml` `StudioHub.exe` üretti. Ses testi "aygıt yok"u da kabul eder, WASAPI kanıtı değildir.
@@ -58,11 +60,6 @@
 ## Doğrulanmayan
 
 - DeckPad gerçek telefonda: QR okutup bağlanma, dokunma/titreşim, arka plandan dönüş, LAN keşfi ("Ağda bul"). iOS. Emülatörde OBS/StudioHub bağlantısı.
-- **2026-12-27 bağlantı ve eşitleme düzeltmeleri (K-028)**: `tsc` temiz, otomatik testler (6 yenisiyle 64) geçti (kullanıcı çalıştırdı). Telefonda ve gerçek OBS/StudioHub ile denenmedi. Bakılacaklar:
-  - Tuşa basıldığı anda OBS'i ya da Wi‑Fi'ı kesmek: tuş hata verip serbest kalmalı, bağlantı kendiliğinden dönmeli.
-  - Bilgisayarı uyutmak: 10–20 sn içinde "Bağlı" yazısı gitmeli, uyanınca bağlanmalı.
-  - StudioHub kapalıyken düzenleyip bağlanmak: düzenleme bilgisayara gitmeli; bilgisayardaki de değiştiyse "(bu cihazdaki)" profili çıkmalı.
-  - Ayarlar › Profiller › kalem ile ad değiştirmek.
 - Release'teki exe ve APK'nın başka bir bilgisayarda/telefonda sıfırdan kurulumu (SmartScreen, bilinmeyen kaynak akışı).
 - ExpoModulesV2 "does not implement Enumerable" (release/R8) uyarısının etkisi.
 - StudioHub gerçek Windows'ta: tepsi, Core Audio, WASAPI uygulama sesleri (`IAudioSessionManager2`), PowerPoint COM, netsh/UAC akışı.

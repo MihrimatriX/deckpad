@@ -1,14 +1,13 @@
 # Aktif bağlam
 
-**Son güncelleme**: 2026-12-27
+**Son güncelleme**: 2026-12-28
 
 ## Şu an
 
-- **2026-12-27: eksik taraması ve dört düzeltme (K-028)**, dal `fix/baglanti-ve-esitleme`. Kullanıcı: "testleri sen yapma bana söyle ben yaparım", sonra "dört hatayı da düzelt, testleri ben yaparım".
+- **2026-12-27: eksik taraması ve dört düzeltme (K-028)**, PR #6 ile `main`'e birleşti (`b90c33e`). Kullanıcı: "testleri sen yapma bana söyle ben yaparım", sonra "dört hatayı da düzelt, testleri ben yaparım".
   - Düzeltilen: kopunca takılı kalan tuş/bağlanma, canlılık denetimi (OBS ve StudioHub), bağlantı yokken yapılan düzenlemenin ezilmesi, profil adını değiştirme.
-  - `tsc` temiz, testleri kullanıcı çalıştırdı: geçti. Telefonda denenmedi; kullanıcının deneyecekleri `progress.md` › Doğrulanmayan'da.
-  - Kullanıcı 2026-12-27'de `main`'e birleştirmeyi ve `v1.1.0` etiketini istedi; telefon denemesinin sonucu bildirilmedi. Etiket `release.yml` ile **taslak** sürüm açar; yayımlanana dek Releases'ta ve indirme sayfasının bağlantılarında v1.0.0 kalır.
-  - Denenecek dosyalar: `v1.1.0` taslak sürümündekiler. `52053086459` çalıştırmasındakilerde dört düzeltme yok.
+  - `tsc` temiz, testler ve CI geçti. Kullanıcı 2026-12-28'de "denedim sorun yok" dedi; hangi denemeleri yaptığını tek tek yazmadı.
+  - **`v1.1.0` yayımda** (2026-12-28, etiket `b90c33e`): `StudioHub.exe` ve `DeckPad.apk`, Türkçe sürüm notu. `releases/latest/download` bağlantıları yeni dosyaları veriyor.
   - Bilgisayarın durumu: StudioHub kurulu değil, `%APPDATA%\StudioHub` yok (eşleştirme kodu yeni olacak). OBS 33.0.3 `C:\Program Files\OBS`'ta; WebSocket kapalı, panel ve betik ekli değil, koleksiyon "Başlıksız". Wi‑Fi "Ortak" profilde, StudioHub/OBS adlı güvenlik duvarı kuralı yok.
   - USB'de adb'ye bağlı cihaz telefon değil **Quest 3S**: `kur.ps1 -Apk` (`adb -d install`) DeckPad'i ona kurar. DevKit'teki ninja yine 1.10.2 (`lessons.md`'deki uzun yol hatası yerel APK derlemesinde geri gelebilir).
 - **2026-12-27: son hâl paketi (K-027)**, dal `claude/clever-goodall-01rfyd`, PR #5 `main`'e birleşti. Paketler, güvenlik açıkları, Twitch sohbeti, izleyen tuşlar, Windows CI ve sürüm derlemesi.
@@ -51,11 +50,10 @@
 
 ## Sıradaki adımlar
 
-1. **`v1.1.0` taslağını yayımla**: taslaktaki dosyalarla telefonda dene (`progress.md` › Doğrulanmayan), sonra GitHub › Releases'ta "Publish".
-2. **Gerçek cihaz ve Windows doğrulaması**: taslaktaki `StudioHub.exe` ve `DeckPad.apk` ile; Galaxy S22'de QR okutma, mikser (OBS + WASAPI uygulama sesleri), pencere odaklama, geri sayım/sayaç ve "Ağda bul" akışını dene.
-3. ExpoModulesV2 "does not implement Enumerable" uyarısı (release, R8): hangi modül olduğu `mapping.txt`'ten bulunmalı; şimdilik görünür etkisi yok.
-4. Karar bekleyen: otomasyon/tetikleyiciler (kuralı hangi cihaz çalıştıracak?), YouTube sohbeti (API anahtarı/OAuth), yayın geçmişi.
-5. İsteğe bağlı: APK için kalıcı imza anahtarı (şu an şablonun herkese açık hata ayıklama anahtarı; geçince eski kurulumun bir kez kaldırılması gerekir, anahtar GitHub Secrets'ta durmalı).
+1. **Kalan gerçek cihaz doğrulaması** (`progress.md` › Doğrulanmayan): kullanıcıya hangilerini denediğini sor, denenenleri listeden düş; Galaxy S22'de QR okutma, mikser (OBS + WASAPI uygulama sesleri), pencere odaklama, geri sayım/sayaç ve "Ağda bul" akışını dene.
+2. ExpoModulesV2 "does not implement Enumerable" uyarısı (release, R8): hangi modül olduğu `mapping.txt`'ten bulunmalı; şimdilik görünür etkisi yok.
+3. Karar bekleyen: otomasyon/tetikleyiciler (kuralı hangi cihaz çalıştıracak?), YouTube sohbeti (API anahtarı/OAuth), yayın geçmişi.
+4. İsteğe bağlı: APK için kalıcı imza anahtarı (şu an şablonun herkese açık hata ayıklama anahtarı; geçince eski kurulumun bir kez kaldırılması gerekir, anahtar GitHub Secrets'ta durmalı).
 
 ## Açık sorular
 
