@@ -123,7 +123,7 @@ test/                       sahte OBS ve testler
 ## Notlar
 
 - APK yalnızca 64 bit ARM telefonlar içindir (2017 sonrası neredeyse tüm Android telefonlar). Daha eski cihazlar için `app.json` içindeki `buildArchs` listesine `armeabi-v7a` ekleyip yeniden derle.
-- APK hata ayıklama anahtarıyla imzalıdır; kişisel kullanım için uygundur. Play Store'a yüklemek için kendi imza anahtarınla derle.
+- APK, Expo şablonunun herkese açık hata ayıklama anahtarıyla imzalıdır; kişisel kullanım için uygundur, yalnız Releases'tan indir. Play Store'a yüklemek için kendi imza anahtarınla derle.
 - Kod iOS için de derlenebilir (`npx expo run:ios`), ancak iOS'ta denenmedi.
 
 Eski bir sürümden güncellediysen telefondaki düzen kendiliğinden değişmez; yeni sade düzen için **Ayarlar › Varsayılana dön**.

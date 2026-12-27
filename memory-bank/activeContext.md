@@ -47,7 +47,7 @@
 1. **Gerçek cihaz ve Windows doğrulaması + `v1.1.0` Release**: Windows'ta `.\scripts\kur.ps1 -Apk` ile yeni `StudioHub.exe` ve `DeckPad.apk` derle; Galaxy S22'de QR okutma, mikser (OBS + WASAPI uygulama sesleri), pencere odaklama, geri sayım/sayaç ve "Ağda bul" akışını dene; sonra PR birleşince `v1.1.0` etiketini it; `release.yml` taslak sürüm açar, denetleyip yayımla.
 2. ExpoModulesV2 "does not implement Enumerable" uyarısı (release, R8): hangi modül olduğu `mapping.txt`'ten bulunmalı; şimdilik görünür etkisi yok.
 3. Karar bekleyen: otomasyon/tetikleyiciler (kuralı hangi cihaz çalıştıracak?), YouTube sohbeti (API anahtarı/OAuth), yayın geçmişi.
-4. İsteğe bağlı: APK için kalıcı imza anahtarı (şu an hata ayıklama anahtarı: başka makinede derlenen APK güncelleme olarak kurulmaz).
+4. İsteğe bağlı: APK için kalıcı imza anahtarı (şu an şablonun herkese açık hata ayıklama anahtarı; geçince eski kurulumun bir kez kaldırılması gerekir, anahtar GitHub Secrets'ta durmalı).
 
 ## Açık sorular
 

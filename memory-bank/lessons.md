@@ -65,6 +65,7 @@ Belirti → neden → çözüm. Buradakilerin hepsi geliştirme sırasında ger�
 - **expo-doctor `splash` alanına hata verdi.** SDK 58 şemasında yok. → `expo-splash-screen` eklentisi.
 - **`npm audit fix --force` Expo'yu eski ana sürüme düşürmek istedi.** → Geçişli paketi `overrides` ile yükselt, `expo-doctor` ve derlemeyle doğrula.
 - **Sahne öğesi silinip yeniden eklenince tuş eski kimlikle istek atıyordu.** → `SceneItemCreated`/`SceneItemRemoved` olaylarında kimliği yenile.
+- **"Hata ayıklama anahtarı makineye özgü" sanıldı, değilmiş.** Expo prebuild `~/.android/debug.keystore`'u değil şablonun içindeki sabit anahtarı kullanıyor. → İmzayı varsayma, sertifika özetini karşılaştır.
 
 ## Süreç
 

@@ -74,6 +74,6 @@
 - Yönetici olarak çalışan pencerelere tuş gönderilemez ve odaklanılamaz (UIPI).
 - Güvenlik duvarı durumu netsh ile 2 dk önbellekli; ilk sorguda "yok" görünebilir.
 - Eski kurulumlarda `%ProgramFiles%\StudioHub\driver` ve `%ProgramData%\obs-studio\plugins\camlink` kalabilir; StudioHub bunlara dokunmaz.
-- APK'lar hata ayıklama anahtarıyla imzalı: başka makinede derlenen APK mevcut kurulumu güncelleyemez (önce kaldırmak gerekir).
+- APK'lar Expo şablonunun `debug.keystore`'uyla imzalı (SHA-256 `fac61745…3b9c`; v1.0.0'da ve şablonda aynı, 2026-12-27'de karşılaştırıldı). Anahtar her makinede aynı olduğundan imza güncellemeyi engellemez; ama herkese açık olduğundan APK yalnız Releases'tan indirilmeli.
 - Eski `kur.ps1` kurulumundan kalan `hub`, `panel`, `obs` klasörleri artık okunmuyor ama silinmiyor.
 - APK yalnız arm64-v8a; 32-bit ARM ve x86_64 emülatörde çalışmaz (`-PreactNativeArchitectures` ile değiştirilebilir).
