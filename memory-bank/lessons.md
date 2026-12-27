@@ -67,6 +67,12 @@ Belirti → neden → çözüm. Buradakilerin hepsi geliştirme sırasında ger�
 - **Sahne öğesi silinip yeniden eklenince tuş eski kimlikle istek atıyordu.** → `SceneItemCreated`/`SceneItemRemoved` olaylarında kimliği yenile.
 - **"Hata ayıklama anahtarı makineye özgü" sanıldı, değilmiş.** Expo prebuild `~/.android/debug.keystore`'u değil şablonun içindeki sabit anahtarı kullanıyor. → İmzayı varsayma, sertifika özetini karşılaştır.
 
+## Bağlantı ve eşitleme (2026-12-27, kod okunarak bulundu)
+
+- **Tuş basılı kalıyor, uygulama "Bağlanıyor…"da takılıyor.** obs-websocket-js 5.0.9 bağlantı kopunca iç dinleyicileri siler; yanıt bekleyen `call`/`callBatch` sözleri ne biter ne hata verir. → `obs/client.ts` › `guard` + `failWaiting`.
+- **Ölü sokette `disconnect()` beklenirse yeni bağlantı da bekler.** Kapanış yanıtı hiç gelmez. → Eski istemciyi bırak, yenisini kur (`resetSocket`).
+- **Bilgisayar uyuyunca telefon "Bağlı" görünmeye devam eder.** TCP kopması karşı taraf susunca bildirilmez. → Düzenli soru; saat değil yanıtsız tur sayılır, yoksa arka plandan dönen uygulama sağlam bağlantıyı keser.
+
 ## Süreç
 
 - **Düzenleme uygulandı sanıldı ama dosya değişmemişti.** `ls ... && düzenle` zincirinde ilk komut başarısız olunca sonrakiler sessizce çalışmadı. → Düzenlemeden sonra testi/derlemeyi gerçekten çalıştır; zincirde başarısızlığı görünür kıl.

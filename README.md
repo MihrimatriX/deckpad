@@ -76,7 +76,7 @@ Gerekenler: Node.js 20+, .NET 10 SDK. Android derlemesi için JDK 17 ve Android 
 # DeckPad
 cd app
 npm ci
-npm run typecheck && npm test          # 58 test: sahte OBS ve sahte StudioHub'a karşı
+npm run typecheck && npm test          # 64 test: sahte OBS ve sahte StudioHub'a karşı
 npx expo start                         # Expo Go ile telefonda dene (yerel modül yok)
 
 # StudioHub
@@ -96,7 +96,7 @@ Sürüm: `v*` etiketi itilince GitHub Actions (`release.yml`) `StudioHub.exe` ve
 
 | | Doğrulandı | Henüz denenmedi |
 |---|---|---|
-| DeckPad | 58 test; APK Windows'ta derlenip telefona kuruldu; OBS paneli gerçek OBS 32.2.2 ve 33.0.1'de çalıştı | Telefonda QR ile bağlanma, canlı Twitch mesajı, iOS |
+| DeckPad | 64 test; APK Windows'ta derlenip telefona kuruldu; OBS paneli gerçek OBS 32.2.2 ve 33.0.1'de çalıştı | Telefonda QR ile bağlanma, canlı Twitch mesajı, iOS |
 | StudioHub | 48 test; "OBS'i hazırla" gerçek OBS 30.0.2, 32.2.2 ve 33.0.1'de okundu; Windows 11'de WPF kabuğu ve yönetim arayüzü açıldı; pencere odaklama ve metin yazma CI'daki gerçek Windows'ta geçti | Core Audio / WASAPI uygulama sesleri, PowerPoint COM, UAC |
 | OBS betiği | Gerçek OBS 30.0.2'de tüm adımlar; OBS 32.2.2 ve 33.0.1'de yüklendi ve `Bildirim` kaynağını ekledi | Sahne/efekt/slayt düğmeleri OBS 32+'da |
 

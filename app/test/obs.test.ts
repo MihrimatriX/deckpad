@@ -7,7 +7,7 @@ import { useObs } from '../src/obs/store';
 import { parseObsQr } from '../src/obs/qr';
 import { buttonState, runButton } from '../src/deck/run';
 import { pageIcon, pageShowsPreview, studioOnly, type DeckButton } from '../src/deck/model';
-import { mergeHubDeck, renameObsName, syncAutoButtons, validateProfile } from '../src/deck/ops';
+import { deckKey, deckSyncStep, mergeHubDeck, renameObsName, syncAutoButtons, validateProfile } from '../src/deck/ops';
 import { defaultProfile, sceneButtons, sceneOf } from '../src/deck/defaults';
 import { MockObs } from './mock-obs';
 import { meterPos, nextMeter, useMeters } from '../src/obs/meters';
@@ -331,6 +331,46 @@ describe('DeckPad ↔ OBS', () => {
     assert.ok(useObs.getState().stats?.fps === 60);
   });
 
+  test('istek yanıtlanmadan bağlantı koparsa tuş hata döner, kilitli kalmaz', async () => {
+    obs.frozen = true;
+    const pending = runButton(btn([{ type: 'scene', scene: 'Oyun' }]), ctx);
+    await new Promise((r) => setTimeout(r, 100));
+    obs.drop();
+    assert.match((await pending)[0], /koptu/);
+    obs.frozen = false;
+    await waitFor(() => useObs.getState().status === 'connected', 8000);
+  });
+
+  test('durum okunurken kopan bağlantı yeniden denenir', async () => {
+    obs.drop();
+    await waitFor(() => useObs.getState().status !== 'connected');
+    obs.frozen = true;
+    // İstemci yeniden tanıtıldı ama ilk durum isteği yanıtsız: bağlantı tam bu sırada kopar.
+    await waitFor(() => obs.subs.size > 0 && obsClient.connected, 8000);
+    assert.equal(useObs.getState().status, 'connecting');
+    obs.drop();
+    await waitFor(() => useObs.getState().status === 'error');
+    obs.frozen = false;
+    await waitFor(() => useObs.getState().status === 'connected', 8000);
+  });
+
+  test('yanıt vermeyen OBS "Bağlı" görünmez, yanıt verince yeniden bağlanır', async () => {
+    const limit = obsClient.maxSilentTicks;
+    obsClient.maxSilentTicks = 3;
+    try {
+      // Yanıt gelirken sınır aşılmaz.
+      await new Promise((r) => setTimeout(r, 5000));
+      assert.equal(useObs.getState().status, 'connected');
+      obs.frozen = true;
+      await waitFor(() => useObs.getState().status !== 'connected', 8000);
+      obs.frozen = false;
+      await waitFor(() => useObs.getState().status === 'connected', 8000);
+    } finally {
+      obs.frozen = false;
+      obsClient.maxSilentTicks = limit;
+    }
+  });
+
   test('OBS kapanıp açılınca kendiliğinden yeniden bağlanır', async () => {
     await obs.close();
     await waitFor(() => useObs.getState().status !== 'connected');
@@ -406,6 +446,33 @@ test('bilgisayardan gelen düzen başka profili ezmez', () => {
   const old = mergeHubDeck(lib, 'a', prof('x', 'Eski'), false);
   assert.equal(old.activeId, 'a');
   assert.deepEqual(old.profiles.map((x) => [x.id, x.name]), [['a', 'Eski'], ['b', 'Ders']]);
+});
+
+test('bağlanınca düzen: yalnız bu cihaz değiştiyse gönderilir, bilgisayardaki değiştiyse yüklenir', () => {
+  assert.equal(deckSyncStep('A', 'A', undefined), 'same');
+  assert.equal(deckSyncStep('A', 'B', 'A'), 'push', 'bağlantı yokken yapılan düzenleme');
+  assert.equal(deckSyncStep('B', 'A', 'A'), 'pull', 'başka cihaz düzenlemiş');
+  assert.equal(deckSyncStep('B', 'C', 'A'), 'pull', 'ikisi de değişmiş: bilgisayardaki esas');
+  assert.equal(deckSyncStep('B', 'C', undefined), 'pull', 'ilk eşitleme: bilgisayardaki esas');
+  // JSON'a yazılıp okunan düzen değişmiş sayılmaz.
+  const p = { ...defaultProfile(), id: 'a' };
+  assert.equal(deckKey(JSON.parse(JSON.stringify(p))), deckKey(p));
+});
+
+test('gönderilmemiş düzenleme, bilgisayardaki düzen yüklenirken kopya profil olarak kalır', () => {
+  const prof = (id: string, name: string) => ({ ...defaultProfile(), id, name });
+  const lib = [prof('a', 'Yayın'), prof('b', 'Ders')];
+  const a2 = prof('a', 'Yayın');
+  const r = mergeHubDeck(lib, 'a', a2, true, ['a']);
+  assert.equal(r.activeId, 'a');
+  assert.equal(r.kept, 'Yayın (bu cihazdaki)');
+  assert.deepEqual(r.profiles.map((x) => x.name), ['Yayın', 'Yayın (bu cihazdaki)', 'Ders']);
+  assert.equal(r.profiles[0], a2);
+  assert.equal(r.profiles[1].pages, lib[0].pages, 'kopya eski düzeni taşır');
+  assert.notEqual(r.profiles[1].id, 'a');
+  // Başka profilin düzenlemesi ya da aynı içerik kopya üretmez.
+  assert.equal(mergeHubDeck(lib, 'a', a2, true, ['b']).profiles.length, 2);
+  assert.equal(mergeHubDeck(lib, 'a', { ...lib[0] }, true, ['a']).profiles.length, 2);
 });
 
 test('sohbet sayfası: türü ve kanalı içe aktarmada korunur, tuş taşınamaz', async () => {

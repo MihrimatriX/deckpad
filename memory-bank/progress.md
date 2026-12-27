@@ -19,11 +19,12 @@
 | sade arayüz (2026-12-04) | K-025: beş sabit simgeli sekme, 8 tuşlu Ana sayfa, sayfa tuşları kalktı, sade durum ekranı + sorun uyarıları, "Yayına al" yalnız stüdyo modunda, basılı tutarken dolan tuş, mikserde Türkçe adlar. |
 | v1.1.0 özellik paketi (2026-12-04) | K-026: 6 hata düzeltmesi, ±dB/monitör/profil/koleksiyon/ekran görüntüsü/anlık bildirim, çoklu profil + 3 hazır deste, geri sayım/kronometre/sayaç + çift eylem (kısa/uzun bas), WASAPI uygulama ses mikseri + pencere odaklama + canlı ses itme + HTTP LAN keşfi, GitHub Actions CI. |
 | son hâl paketi (2026-12-27) | K-027: paketler ve güvenlik açıkları, Twitch sohbeti, ad değişikliğini izleyen tuşlar, silinen tuşun geri gelmemesi, cihazlar arası profil koruması, panelde çalışmayan silme onayı, pencere odaklama, CI'da gerçek Windows testi ve sürüm derlemesi. |
+| bağlantı ve eşitleme (2026-12-27) | K-028: kopunca takılı kalan tuş ve bağlanma, OBS ve StudioHub için canlılık denetimi, bağlantı yokken yapılan düzenlemenin korunması, profil adını değiştirme. Testler geçti, telefonda denenmedi. |
 
 ## Doğrulanan
 
 **DeckPad**
-- 58 otomatik test (2026-12-27); tsc temiz; `export:panel` temiz.
+- 64 otomatik test (2026-12-27); tsc temiz; `export:panel` temiz.
 - Web derlemesi gerçek OBS 30.0.2 (Linux, Xvfb) ve StudioHub DevServer'a bağlı çalıştı: sahne/efekt sayfaları doldu, bilgisayar tuşları StudioHub'a ulaştı (slayt, ses, Win+Shift+S), ses efekti tuşu OBS'te medyayı baştan çaldı, düzen bilgisayara eşitlendi.
 - APK derlendi; v2 imzası ve Hermes paketindeki yeni kod doğrulandı.
 - 2026-10-26, kullanıcının Windows 11'i: `npm ci`, tsc temiz, 24/24 test, `export:panel`.
@@ -57,6 +58,11 @@
 ## Doğrulanmayan
 
 - DeckPad gerçek telefonda: QR okutup bağlanma, dokunma/titreşim, arka plandan dönüş, LAN keşfi ("Ağda bul"). iOS. Emülatörde OBS/StudioHub bağlantısı.
+- **2026-12-27 bağlantı ve eşitleme düzeltmeleri (K-028)**: `tsc` temiz, otomatik testler (6 yenisiyle 64) geçti (kullanıcı çalıştırdı). Telefonda ve gerçek OBS/StudioHub ile denenmedi. Bakılacaklar:
+  - Tuşa basıldığı anda OBS'i ya da Wi‑Fi'ı kesmek: tuş hata verip serbest kalmalı, bağlantı kendiliğinden dönmeli.
+  - Bilgisayarı uyutmak: 10–20 sn içinde "Bağlı" yazısı gitmeli, uyanınca bağlanmalı.
+  - StudioHub kapalıyken düzenleyip bağlanmak: düzenleme bilgisayara gitmeli; bilgisayardaki de değiştiyse "(bu cihazdaki)" profili çıkmalı.
+  - Ayarlar › Profiller › kalem ile ad değiştirmek.
 - Release'teki exe ve APK'nın başka bir bilgisayarda/telefonda sıfırdan kurulumu (SmartScreen, bilinmeyen kaynak akışı).
 - ExpoModulesV2 "does not implement Enumerable" (release/R8) uyarısının etkisi.
 - StudioHub gerçek Windows'ta: tepsi, Core Audio, WASAPI uygulama sesleri (`IAudioSessionManager2`), PowerPoint COM, netsh/UAC akışı.
@@ -68,6 +74,9 @@
 
 ## Bilinen sorunlar ve sınırlar
 
+- Sayaç ve kronometre yalnız bellekte: uygulama kapanınca sıfırlanır.
+- "Ağda bul" yalnız son bilinen adresin /24 ağını tarar ve elle başlatılır.
+- `app/README.md` v1.1 özelliklerini (profiller, hazır desteler, geri sayım/sayaç, uzun basış eylemi, pencere odaklama, uygulama sesleri, "Ağda bul") anlatmıyor.
 - Dikey ekranda tuşlar en çok 1,4 kat uzar; az tuşlu sayfalarda üstte/altta yine boşluk kalır.
 - İki cihaz aynı anda otomatik sayfa doldurursa ya da düzenlerse son yazan kazanır (düzenleme modundayken gelen uzak değişiklik artık düzenleme bitene dek ertelenir).
 - Otomatik sayfada OBS'te silinen sahnenin tuşu kalır (elle silinir). DeckPad bağlı değilken değişen ad izlenemez: eski tuş kalır, yenisi eklenir (K-027).

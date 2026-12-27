@@ -42,7 +42,7 @@ StudioHub ──http://127.0.0.1:4466/?mode=desktop|dock──▶ DeckPad web de
 | ← | `{"t":"volumeChanged","level":42,"muted":false}` (Windows ana sesi dışarıdan değişince tüm bağlı istemcilere) |
 | → / ← | `deckGet` → `{"t":"deck","id","deck","updatedAt"}`; `deckPut {deck}` → `{"t":"deckSaved","id","ok","message"}` |
 | ← | `{"t":"deckChanged"}` (başka biri düzeni kaydetti; gönderen hariç herkese) |
-| → / ← | `ping` / `pong` |
+| → / ← | `{"t":"ping"}` / `{"t":"pong"}`: DeckPad bağlıyken 4 sn'de bir sorar; üç soru üst üste yanıtsız kalırsa (≈16 sn, arada başka mesaj da gelmediyse) bağlantıyı bırakıp yeniden dener |
 
 Kapanış kodları: 4001 yanlış anahtar (istemci yeniden denemez), 4003 anahtar yenilendi, 4029 kilit (5 hatalı denemede 1 dk).
 

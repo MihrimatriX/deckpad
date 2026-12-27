@@ -152,26 +152,44 @@ export function renameObsName(p: DeckProfile, from: string, to: string): DeckPro
   return pages === p.pages && autoSeen === p.autoSeen ? p : { ...p, pages, ...(autoSeen ? { autoSeen } : {}) };
 }
 
+/** Düzenin karşılaştırma anahtarı: alan sırası ya da boş alan farkı "değişti" sayılmasın diye doğrulanmış hâli. */
+export const deckKey = (p: DeckProfile) => JSON.stringify(validateProfile(p));
+
+/**
+ * Bağlanınca düzen hangi yöne akmalı. Anahtarlar `deckKey` çıktısıdır; `base` son eşitlemede iki tarafta da bulunan düzendir.
+ * Bilgisayardaki o zamandan beri değişmediyse fark bu cihazdadır (bağlantı yokken düzenlenmiştir) ve gönderilir;
+ * değiştiyse bilgisayardaki esas alınır (gönderilmemiş düzenlemeyi `mergeHubDeck` kopya olarak saklar).
+ */
+export function deckSyncStep(hub: string, local: string, base: string | undefined): 'same' | 'push' | 'pull' {
+  if (hub === local) return 'same';
+  return hub === base ? 'push' : 'pull';
+}
+
 /**
  * Bilgisayardan gelen düzeni profil kütüphanesine yerleştirir. Aynı kimlikli profil güncellenir, yoksa aynı adlı olan;
  * ikisi de yoksa yeni profil olarak eklenir. Böylece başka cihazda profil değiştirmek buradaki farklı bir profili ezmez.
  * `hasId` false ise (kimliksiz eski düzen) aktif profil güncellenir.
+ * Yerine yazılacak profil `unsynced` içindeyse (bilgisayara gitmemiş düzenlemesi varsa) eski hâli yanında kopya olarak kalır;
+ * kopyanın adı `kept` ile döner.
  */
 export function mergeHubDeck(
   profiles: DeckProfile[],
   activeId: string,
   incoming: DeckProfile,
   hasId: boolean,
-): { profiles: DeckProfile[]; activeId: string } {
-  if (!hasId) return { activeId, profiles: profiles.map((p) => (p.id === activeId ? { ...incoming, id: activeId } : p)) };
+  unsynced: readonly string[] = [],
+): { profiles: DeckProfile[]; activeId: string; kept?: string } {
   const active = profiles.find((p) => p.id === activeId);
-  const target =
-    profiles.find((p) => p.id === incoming.id) ??
-    (active?.name === incoming.name ? active : profiles.find((p) => p.name === incoming.name));
-  return {
-    activeId: incoming.id!,
-    profiles: target ? profiles.map((p) => (p === target ? incoming : p)) : [...profiles, incoming],
-  };
+  const target = hasId
+    ? (profiles.find((p) => p.id === incoming.id) ??
+      (active?.name === incoming.name ? active : profiles.find((p) => p.name === incoming.name)))
+    : active;
+  const next = hasId ? incoming : { ...incoming, id: activeId };
+  if (!target) return { activeId: next.id!, profiles: [...profiles, next] };
+  if (!unsynced.includes(target.id!) || deckKey(target) === deckKey(next))
+    return { activeId: next.id!, profiles: profiles.map((p) => (p === target ? next : p)) };
+  const copy = { ...target, id: newId(), name: `${target.name} (bu cihazdaki)` };
+  return { activeId: next.id!, profiles: profiles.flatMap((p) => (p === target ? [next, copy] : [p])), kept: copy.name };
 }
 
 /** İçe aktarılan JSON'u doğrular; bozuk alanları düzeltir. */
