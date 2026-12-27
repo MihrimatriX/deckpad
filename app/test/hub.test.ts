@@ -20,6 +20,8 @@ class MockHub {
   runs: any[] = [];
   deck: any = null;
   sockets = new Set<any>();
+  /** true iken "ping" yanıtsız kalır (uyuyan bilgisayar). */
+  silent = false;
 
   start() {
     const Server = (WS as any).WebSocketServer ?? (WS as any).Server;
@@ -39,7 +41,9 @@ class MockHub {
           ws.send(JSON.stringify({ t: 'welcome', v: 1, name: 'Stüdyo PC', caps: [], clientId: 'c' + this.sockets.size }));
           return;
         }
-        if (m.t === 'run') {
+        if (m.t === 'ping') {
+          if (!this.silent) ws.send(JSON.stringify({ t: 'pong', id: null }));
+        } else if (m.t === 'run') {
           this.runs.push(m.action);
           const ok = m.action.op !== 'keys' || m.action.keys !== 'Ctrl+Zz';
           const data = m.action.op === 'volume' ? { level: 35, muted: false } : undefined;
@@ -208,6 +212,26 @@ describe('StudioHub bağlantısı', () => {
     await waitFor(() => useHub.getState().volume?.level === 88 && useHub.getState().volume?.muted === true);
     c.stop();
   });
+});
+
+test('yanıt vermeyen bilgisayar "Bağlı" görünmez, yanıt verince yeniden bağlanır', async () => {
+  const hub = new MockHub();
+  hub.start();
+  const c = new HubClient(undefined, 50);
+  try {
+    c.start({ url: `ws://127.0.0.1:${PORT}/ws`, token: TOKEN, clientName: 'Pixel' });
+    await waitFor(() => c.connected);
+    await new Promise((r) => setTimeout(r, 500));
+    assert.ok(c.connected, 'yanıt geldikçe bağlantı kesilmez');
+    hub.silent = true;
+    await waitFor(() => useHub.getState().status === 'error');
+    assert.match(useHub.getState().error ?? '', /yanıt vermiyor/);
+    hub.silent = false;
+    await waitFor(() => c.connected, 6000);
+  } finally {
+    c.stop();
+    hub.stop();
+  }
 });
 
 describe('Bilgisayar eylemleri', () => {

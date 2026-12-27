@@ -55,7 +55,7 @@ OBS'in dışarıdan ayar değiştirme API'si yok (WebSocket'i açmak için WebSo
 
 ### K-011 · Düzen eşitleme: StudioHub'daki deck.json ortak kaynak, son yazan kazanır
 **Kaynak**: Teknik · **Durum**: geçerli
-Panel, OBS paneli ve eşitlemeyi açan telefonlar aynı `deck.json`'u kullanır. Değişiklik 700 ms sonra gönderilir, diğerlerine `deckChanged` gider, onlar çeker. Birleştirme (CRDT vb.) kişisel kullanım için gereksiz bulundu. Bilinen sınır: aynı anda düzenleyen iki cihazdan biri ötekini ezer.
+Panel, OBS paneli ve eşitlemeyi açan telefonlar aynı `deck.json`'u kullanır. Değişiklik 700 ms sonra gönderilir, diğerlerine `deckChanged` gider, onlar çeker. Birleştirme (CRDT vb.) kişisel kullanım için gereksiz bulundu. Bilinen sınır: aynı anda düzenleyen iki cihazdan biri ötekini ezer. Bağlantı yokken yapılan düzenleme için bkz. K-028.
 
 ### K-012 · OBS kurulumu Lua betiğiyle
 **Kaynak**: Kullanıcı (kurulum betiği istedi) + Teknik (dil) · **Durum**: geçerli
@@ -168,3 +168,11 @@ Kullanıcıya görünen her metin, BENİOKU'lar, hafıza bankası ve kod yorumla
 - **Çok cihaz**: gelen deste kendi profiline yazılır (`mergeHubDeck`), etkin başka profili ezmez.
 - **Sürüm**: `v*` etiketi taslak sürüm açar; yayımlama kararı kullanıcıda kalır.
 - **Yapılmadı**: otomasyon/tetikleyiciler (bağlı her cihaz ayrı tetikler, önce "kim çalıştırır" kararı gerekir), yayın geçmişi.
+
+### K-028 · Bağlanınca eşitleme: son ortak düzene bak, gönderilmemiş düzenlemeyi kaybetme
+**Kaynak**: Kullanıcı ("dört hatayı da düzelt", 2026-12-27) + Teknik (yöntem) · **Durum**: geçerli
+- **Sorun**: bağlanınca hep bilgisayardaki düzen yükleniyordu; StudioHub kapalıyken yapılan düzenleme sessizce siliniyordu.
+- **Kural**: her cihaz son eşitlenen düzeni saklar. Bilgisayardaki o zamandan beri değişmediyse bu cihazdaki gönderilir; değiştiyse bilgisayardaki yüklenir ve gönderilmemiş düzenleme "<ad> (bu cihazdaki)" profili olarak kalır, ekranda söylenir.
+- **Neden kopya, neden birleştirme ya da soru değil**: tuş tuş birleştirme K-011'de gereksiz bulundu; bağlanırken soru sormak yayının ortasında ekranı kapatır. Kopya hiçbir şey kaybettirmez, istenmezse silinir.
+- **Yalnız kullanıcı düzenlemesi sayılır**: OBS'ten gelen değişiklikler (otomatik sayfa, ad izleme) kopya doğurmaz.
+- **Sınır**: eşitlemeyi kapatıp açmak ortak düzeni unutturur; açınca bilgisayardaki esas alınır (ayardaki açıklama). İki cihaz bağlıyken aynı anda düzenlerse yine son yazan kazanır (K-011).

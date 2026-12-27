@@ -21,15 +21,16 @@ StudioHub HubHost (Kestrel 0.0.0.0:4466)
 ```
 App.tsx                 açılış: ayarlar + deste yükle → panel modu mu? → OBS/StudioHub bağlan → otomatik sayfaları OBS ile eşitle
 src/obs/client.ts       ObsController (tekil): bağlan (7 sn zaman aşımı), gen sayacı, üstel yeniden bağlanma,
-                        auth hatası (4009) denemeyi durdurur, syncAll RequestBatch, olaylar, 1 sn yoklama (kayıt/yayın/istatistik)
+                        auth hatası (4009) denemeyi durdurur, syncAll RequestBatch, olaylar, 1 sn yoklama (kayıt/yayın/istatistik);
+                        guard: kopunca yanıt bekleyen istekler hata ile biter; 10 tur yanıt gelmezse bağlantı ölü sayılır (dropDead)
 src/obs/store.ts        zustand: canlı OBS durumu (sahneler, girdiler, susturma, kayıt/yayın, sceneItems, filtreler)
 src/obs/qr.ts           obsws://IP:PORT/ŞİFRE çözücü
 src/obs/meters.ts       useMeters: InputVolumeMeters'tan kanal başına düzey ve tepe (dB, -60…0; tepe 20 dB/sn düşer), meterPos
 src/obs/thumbs.ts       useThumbs (sahne → JPEG data URI), useSceneThumbs (3 sn'de bir tek batch), useLiveShot (tek kaynak, 0,5 sn), useAppActive
 src/hub/client.ts       HubClient (tekil hubClient): hello/welcome, istek-id eşleme (8 sn), artan aralıkla yeniden deneme;
-                        4001/4003/4029 kapanışlarında denemeyi bırakır; volumeChanged itme, deckChanged, appAudio ve listWindows
+                        4001/4003/4029 kapanışlarında denemeyi bırakır; 4 sn'de bir ping; volumeChanged itme, deckChanged, appAudio ve listWindows
 src/hub/discover.ts     yerel ağ keşfi: saf JS SHA-256 parmak izi + /discover tarayıcı (bağımlılıksız)
-src/hub/sync.ts         startDeckSync: bağlanınca bilgisayardakini al (yoksa gönder), değişince 700 ms sonra gönder, düzenleme sırasında gelen uzak değişikliği erteler
+src/hub/sync.ts         startDeckSync: bağlanınca son ortak düzene göre gönder ya da al (K-028), değişince 700 ms sonra gönder, düzenleme sırasında gelen uzak değişikliği erteler
 src/hub/pair.ts         studiohub://pair QR çözücü
 src/hub/keys.ts         KeyCombo doğrulamasının TS kopyası + COMMON_COMBOS (düzenleyicideki hazır kısayollar)
 src/chat/twitch.ts      Twitch sohbeti: ayrıştırma, yeniden bağlanma, silinen mesajlar, sessizlik denetimi
@@ -42,7 +43,7 @@ src/deck/widgets.ts     useWidgets: geri sayım, kronometre, sayaç durumu + OBS
 src/deck/presets.ts     DECK_PRESETS: hazır desteler (Yayın, Ders ve Sunum, Oyun ve Kayıt)
 src/deck/run.ts         runButton/runActions (kısa + uzun basış), non-blocking notify (+ prompt), akıllı tuşlar, OBS RequestBatch, toPcAction, buttonState
 src/deck/store.ts       çoklu profil kütüphanesi (deckpad.profiles.v2, v1'den otomatik taşınır), geri alma (40 adım), applyRemote
-src/deck/ops.ts         saf yardımcılar (transferButton dahil), validateProfile (dışarıdan gelen desteyi doğrular)
+src/deck/ops.ts         saf yardımcılar (transferButton, deckKey, deckSyncStep, mergeHubDeck dahil), validateProfile (dışarıdan gelen desteyi doğrular)
 src/deck/mixer.ts       mikser: fader eğrisi (posToDb/dbToPos, kübik), formatDb, mixerChannels (sesi olan kaynaklar, genel aygıtlar başta), channelTitle
 src/obs/health.ts       healthWarnings: durum ekranındaki sorun uyarıları (CPU, atlanan kare, ağdan düşen kare)
 src/deck/layout.ts      fitGrid: ızgara yerleşimi (dikeyde tuşlar en çok 1,4 kat uzar, yatayda kare ve daha çok sütun)
@@ -53,7 +54,7 @@ src/components/         ui.tsx (Keycap, Sheet, Btn, Chip, Field…), DeckGrid (+
                         Mixer (MixerView: OBS kanalları + Windows uygulama sesleri, Meter, Fader), LivePreview (PreviewSplit), Chrome (TopBar,
                         StatusDisplay, PageTabs), ButtonEditor (+ uzun basış + başka sayfaya taşı), ActionEditor (OBS, akıllı tuş ve PC formları),
                         Sheets (Bağlantı + Ağda bul, Ayarlar + Profiller/Hazır desteler, Sayfa + sekme simgesi)
-test/                   mock-obs.ts, obs.test.ts (36), hub.test.ts (15, MockHub), layout.test.ts (3), chat.test.ts (4), serve-mock.ts
+test/                   mock-obs.ts, obs.test.ts (41), hub.test.ts (16, MockHub), layout.test.ts (3), chat.test.ts (4), serve-mock.ts
 ```
 
 ### Kalıplar
@@ -61,6 +62,8 @@ test/                   mock-obs.ts, obs.test.ts (36), hub.test.ts (15, MockHub)
 - **Otomatik sayfalar OBS'i izler** (K-021): profilde `autoScenesPageId` / `autoSfxPageId` doluysa `App.tsx` › `syncAutoPage` bağlanınca ve OBS'te sahne ya da kaynak listesi değişince (`scenes`, `inputs`) çalışır; alanlar silinmez. Kural `ops.ts` › `syncAutoButtons`: daha önce görülmemiş (`profile.autoSeen`) adlar sona eklenir, tuş silinmez, kullanıcının sildiği geri gelmez; değişiklik yoksa aynı diziyi döndürür (deste yeniden kaydedilmez). Sonuç `applyRemote` ile yazılır, geri alma geçmişine girmez. "Ses Efektleri" sahnesi sahne tuşlarından çıkarılır, efektler Türkçe sıralanır. OBS'te ad değişince `obsClient.onRename` → `renameObs` bütün profillerdeki tuşları ve geri alma geçmişini günceller.
 - **Sohbet sayfası** (K-027): `DeckPage.kind === 'chat'` + `channel` → `ChatView`; bağlantı `src/chat/twitch.ts` (anonim, salt okunur IRC, wss).
 - **Bilgisayardan gelen deste** (K-027): `ops.ts` › `mergeHubDeck` profili kimlikle, yoksa adla bulur, yoksa ekler; etkin profili ezmez.
+- **Bağlanınca eşitleme** (K-028): `sync.ts` son ortak düzeni (`base`) ve gönderilmemiş kullanıcı düzenlemelerini (`unsynced`) `deckpad.sync.v1`'de saklar; yönü `ops.ts` › `deckSyncStep` seçer. Kullanıcı düzenlemesi `useDeck.userEdits` ile sayılır; `applyRemote`, `renameObs` ve `applyHubDeck` saymaz. Yeni bir kullanıcı eylemi aktif profili değiştiriyorsa `userEdits`'i artırmalı.
+- **OBS istekleri** hep `obsClient.call` / `batch` üzerinden gider (`guard`); `this.obs.call`'ı doğrudan çağırma, kopunca söz hiç bitmez.
 - **Onay penceresi**: `Alert.alert` web'de boş işlevdir; her zaman `ui.tsx` › `confirmAction`.
 - **Panel modu**: `panelMode` varsa ayarlar /panel-config.json'dan gelir, `deckSync` zorla açık; başlıklar "OBS paneli" / "Masaüstü paneli".
 - **Mikser sayfası** (K-023, K-026): `DeckPage.kind === 'mixer'` ise `App.tsx` DeckGrid yerine `MixerView` çizer; tuş listesi boş kalır. OBS kanalları + StudioHub bağlıysa Windows uygulama sesleri (WASAPI).

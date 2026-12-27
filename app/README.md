@@ -27,7 +27,8 @@ Varsayılan düzen beş sayfa, alt sekmeden geçilir: **Ana** (en sık basılan 
 - **Efektler (ses efektleri):** OBS kurulum betiği "Ses Efektleri" sahnesini oluşturduysa sayfa kendiliğinden dolar. Elle: OBS'te ses dosyasıyla bir Medya Kaynağı ekle, butonuna "Medya kontrolü › Baştan oynat" ver.
 - **OBS slayt gösterisi:** betiğin oluşturduğu "Slayt gösterisi" kaynağı için bir tuşa "Medya kontrolü › Sonraki/Önceki" ver (varsayılan destede yok).
 - **Bilgisayar eylemleri (StudioHub):** PowerPoint ya da tarayıcıdaki sunumu ilerletme, siyah ekran; klavye kısayolu (Teams/Zoom mikrofon, ekran alıntısı…); Spotify/YouTube medya tuşları; Windows ses düzeyi; uygulama, dosya ya da web sayfası açma; hazır metin yazma.
-- **Bilgisayarla aynı düzen:** Ayarlar › Bilgisayar'dan düzeni gönder/al ya da otomatik eşitle. StudioHub'ın masaüstü paneli ve OBS paneli aynı düzeni kullanır.
+- **Bilgisayarla aynı düzen:** Ayarlar › Bilgisayar'dan düzeni gönder/al ya da otomatik eşitle. Bağlantı yokken yaptığın düzenleme bağlanınca gönderilir; bu arada bilgisayardaki de değiştiyse o yüklenir, seninki "(bu cihazdaki)" adıyla ayrı profil olarak kalır. StudioHub'ın masaüstü paneli ve OBS paneli aynı düzeni kullanır.
+- **Profiller:** birden çok düzen sakla; Ayarlar › Profiller'den geç, adını değiştir, çoğalt ya da sil.
 - **Replay, kayda işaret koyma, sanal kamera, OBS kısayolları.**
 - **Makrolar:** bir butona istediğin kadar eylem ekle, araya "Bekle" koy. Ardışık OBS istekleri tek mesajda gider.
 - **Sade durum ekranı:** bağlantı, yayındaki sahne, kayıt ve yayın süresi. CPU, kare atlama ya da ağdan düşen kare gibi bir sorun olunca sarı uyarı çıkar; ayrıntılar durum ekranına dokununca. **Ayarlar › Ölçümleri hep göster** ile CPU, FPS ve yayın hızı hep görünür.

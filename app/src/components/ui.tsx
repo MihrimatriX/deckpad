@@ -290,7 +290,7 @@ let toastId = 0;
 export function toast(text: string, tone: Toast['tone'] = 'info') {
   const id = ++toastId;
   useToast.setState((s) => ({ items: [...s.items.slice(-2), { id, text, tone }] }));
-  setTimeout(() => useToast.setState((s) => ({ items: s.items.filter((t) => t.id !== id) })), tone === 'error' ? 4000 : 2200);
+  setTimeout(() => useToast.setState((s) => ({ items: s.items.filter((t) => t.id !== id) })), tone === 'error' ? 4000 : Math.max(2200, text.length * 60));
 }
 
 export function ToastHost() {

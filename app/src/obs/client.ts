@@ -42,6 +42,12 @@ class ObsController {
   private itemIds = new Map<string, number>();
   /** `${sahne}::${sceneItemId}` -> kaynak adı */
   private itemNames = new Map<string, string>();
+  /** OBS'ten yanıt bekleyen isteklerin reddedicileri (bkz. `guard`). */
+  private waiting = new Set<(e: Error) => void>();
+  /** Son yanıttan beri geçen yoklama turu. */
+  private silentTicks = 0;
+  /** Bu kadar tur (≈ saniye) yanıt gelmezse bağlantı ölü sayılır: bilgisayar uyudu ya da ağdan düştü. */
+  maxSilentTicks = 10;
 
   /** OBS'te sahne ya da kaynak adı değişince çağrılır (tuşların yeni adı izlemesi için). */
   onRename?: (from: string, to: string) => void;
@@ -73,9 +79,7 @@ class ObsController {
     clearTimeout(this.retryTimer);
     clearTimeout(this.notifyTimer);
     this.notifyGen++;
-    this.stopPolling();
-    await this.obs.disconnect().catch(() => {});
-    clearMeters();
+    this.resetSocket('Bağlantı kapatıldı');
     setObs({ ...initialObsState });
   }
 
@@ -106,6 +110,7 @@ class ObsController {
     const myGen = ++this.gen;
     const { host, port, password } = this.config;
     this.connecting = true;
+    this.resetSocket('OBS bağlantısı koptu');
     setObs({ status: 'connecting', error: undefined });
     try {
       await withTimeout(
@@ -120,12 +125,13 @@ class ObsController {
       this.retry = 0;
       this.itemIds.clear();
       this.itemNames.clear();
-      await this.syncAll();
+      await withTimeout(this.syncAll(), 10000, 'Zaman aşımı: OBS yanıt vermedi');
+      if (myGen !== this.gen) return;
       setObs({ status: 'connected' });
       this.startPolling();
     } catch (e: any) {
       if (myGen !== this.gen) return;
-      void this.obs.disconnect().catch(() => {});
+      this.resetSocket('OBS bağlantısı koptu');
       const authFailed = e?.code === 4009;
       setObs({
         status: 'error',
@@ -137,6 +143,28 @@ class ObsController {
     } finally {
       if (myGen === this.gen) this.connecting = false;
     }
+  }
+
+  /**
+   * Eski soketi bırakıp temiz bir istemciyle başlar. Ölü bir sokette `disconnect()` kapanış yanıtını
+   * bir dakikaya kadar bekler ve yeni bağlantıyı da bekletir; bu yüzden beklenmez.
+   */
+  private resetSocket(reason: string) {
+    const old = this.obs;
+    old.removeAllListeners();
+    void old.disconnect().catch(() => {});
+    this.obs = new OBSWebSocket();
+    this.bindEvents();
+    this.stopPolling();
+    clearMeters();
+    this.failWaiting(reason);
+  }
+
+  /** OBS yanıt vermeyi kesti: soket açık görünse de bağlantı ölü. */
+  private dropDead() {
+    this.resetSocket('OBS yanıt vermiyor');
+    setObs({ status: 'connecting', error: 'OBS yanıt vermiyor' });
+    this.scheduleReconnect();
   }
 
   // ---------- Ses ölçerleri ----------
@@ -201,6 +229,7 @@ class ObsController {
   private bindEvents() {
     const o = this.obs;
     o.on('ConnectionClosed', (err) => {
+      this.failWaiting('OBS bağlantısı koptu');
       this.stopPolling();
       // Kopunca çubuklar son düzeyde donmasın.
       clearMeters();
@@ -233,12 +262,13 @@ class ObsController {
     (o as any).on('InputAudioMonitorTypeChanged', (e: any) =>
       setObs((s) => ({ monitors: { ...s.monitors, [e.inputName]: e.monitorType } })),
     );
-    o.on('InputCreated', () => void this.syncInputs());
-    o.on('InputRemoved', () => void this.syncInputs());
+    const refreshInputs = () => void this.syncInputs().catch(() => {});
+    o.on('InputCreated', refreshInputs);
+    o.on('InputRemoved', refreshInputs);
     o.on('InputNameChanged', (e) => {
       this.renameItems(e.oldInputName, e.inputName);
       this.onRename?.(e.oldInputName, e.inputName);
-      void this.syncInputs();
+      refreshInputs();
     });
     // Tuşlar listeden önce yeni ada geçer; yoksa otomatik sayfa yeni adı ikinci bir tuş olarak eklerdi.
     o.on('SceneNameChanged', (e) => {
@@ -457,7 +487,7 @@ class ObsController {
           requestData: { sourceName: f.source, filterName: f.filter },
         })),
         false,
-      );
+      ).catch(() => []);
       res.forEach((r, i) => {
         if (r.requestStatus.result) fs[filterKey(filters[i].source, filters[i].filter)] = r.responseData.filterEnabled;
       });
@@ -469,7 +499,12 @@ class ObsController {
 
   private startPolling() {
     this.stopPolling();
-    this.pollTimer = setInterval(() => void this.poll(), 1000);
+    this.silentTicks = 0;
+    this.pollTimer = setInterval(() => {
+      // Saat değil tur sayılır: uygulama arka planda uyuduysa dönüşte bağlantı boşuna ölü sanılmasın.
+      if (++this.silentTicks > this.maxSilentTicks) this.dropDead();
+      else void this.poll();
+    }, 1000);
   }
 
   private stopPolling() {
@@ -531,13 +566,40 @@ class ObsController {
 
   // ---------- İstek yardımcıları ----------
 
+  /**
+   * obs-websocket-js bağlantı kopunca yanıt bekleyen istekleri sonuçsuz bırakır (söz hiç bitmez);
+   * basılan tuş kilitli kalır, yarıda kalan bağlanma bir daha denenmezdi. Burada kopunca hata ile biterler.
+   */
+  private guard<T>(p: Promise<T>): Promise<T> {
+    return new Promise((resolve, reject) => {
+      this.waiting.add(reject);
+      p.then(
+        (v) => {
+          this.waiting.delete(reject);
+          this.silentTicks = 0;
+          resolve(v);
+        },
+        (e) => {
+          this.waiting.delete(reject);
+          reject(e);
+        },
+      );
+    });
+  }
+
+  private failWaiting(reason: string) {
+    const all = [...this.waiting];
+    this.waiting.clear();
+    for (const reject of all) reject(new Error(reason));
+  }
+
   async call<T = any>(requestType: string, requestData?: Record<string, unknown>): Promise<T> {
-    return (this.obs.call as any)(requestType, requestData);
+    return this.guard<T>((this.obs.call as any)(requestType, requestData));
   }
 
   async batch(requests: Req[], haltOnFailure = false): Promise<BatchResult[]> {
     if (!requests.length) return [];
-    return (await this.obs.callBatch(requests as any, { haltOnFailure })) as unknown as BatchResult[];
+    return this.guard(this.obs.callBatch(requests as any, { haltOnFailure }) as unknown as Promise<BatchResult[]>);
   }
 
   resolveInput(name: string): string {

@@ -57,6 +57,8 @@ export interface HubConfig {
 type Pending = { resolve: (v: any) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> };
 
 const REQUEST_TIMEOUT = 8000;
+/** Bu kadar canlılık sorusu yanıtsız kalırsa bağlantı ölü sayılır (bilgisayar uyudu ya da ağdan düştü). */
+const MAX_SILENT_BEATS = 3;
 
 /**
  * StudioHub'ın WebSocket'ine bağlanır: önce eşleştirme anahtarıyla "hello", sonra istek/yanıt.
@@ -71,9 +73,15 @@ export class HubClient {
   private nextId = 1;
   private pending = new Map<number, Pending>();
   private deckListeners = new Set<() => void>();
+  private beatTimer?: ReturnType<typeof setInterval>;
+  /** Son mesajdan beri gönderilen canlılık sorusu. */
+  private silentBeats = 0;
   clientId?: string;
 
-  constructor(private readonly socketFactory: (url: string) => WebSocket = (url) => new WebSocket(url)) {}
+  constructor(
+    private readonly socketFactory: (url: string) => WebSocket = (url) => new WebSocket(url),
+    private readonly heartbeatMs = 4000,
+  ) {}
 
   get connected() {
     return useHub.getState().status === 'connected';
@@ -90,16 +98,7 @@ export class HubClient {
   stop(reset = true) {
     this.running = false;
     clearTimeout(this.retryTimer);
-    const ws = this.ws;
-    this.ws = undefined;
-    if (ws) {
-      ws.onclose = null;
-      ws.onerror = null;
-      ws.onmessage = null;
-      try {
-        ws.close();
-      } catch {}
-    }
+    this.release();
     this.failAll('Bağlantı kapandı');
     if (reset) useHub.setState({ status: 'off', error: undefined, pcName: undefined, volume: undefined, appAudio: [] });
   }
@@ -147,6 +146,38 @@ export class HubClient {
     return () => this.deckListeners.delete(fn);
   }
 
+  /** Soketi, kapanışını beklemeden bırakır. */
+  private release() {
+    clearInterval(this.beatTimer);
+    const ws = this.ws;
+    this.ws = undefined;
+    if (!ws) return;
+    ws.onclose = null;
+    ws.onerror = null;
+    ws.onmessage = null;
+    try {
+      ws.close();
+    } catch {}
+  }
+
+  /**
+   * Düzenli "ping": bilgisayar uyuyunca ya da ağdan düşünce soket kapanmaz, telefon "Bağlı" görünmeye devam ederdi.
+   * Saat değil soru sayılır: uygulama arka planda uyuduysa dönüşte bağlantı boşuna kesilmesin.
+   */
+  private startHeartbeat(ws: WebSocket) {
+    clearInterval(this.beatTimer);
+    this.silentBeats = 0;
+    this.beatTimer = setInterval(() => {
+      if (++this.silentBeats > MAX_SILENT_BEATS) {
+        this.release();
+        this.failAll('Bilgisayar yanıt vermiyor');
+        this.scheduleRetry('Bilgisayar yanıt vermiyor');
+        return;
+      }
+      ws.send(JSON.stringify({ t: 'ping' }));
+    }, this.heartbeatMs);
+  }
+
   private open() {
     if (!this.config || !this.running) return;
     useHub.setState({ status: 'connecting', error: undefined });
@@ -168,6 +199,7 @@ export class HubClient {
       );
     };
     ws.onmessage = (ev) => {
+      this.silentBeats = 0;
       let msg: any;
       try {
         msg = JSON.parse(String(ev.data));
@@ -178,6 +210,7 @@ export class HubClient {
         clearTimeout(helloTimer);
         this.retry = 0;
         this.clientId = msg.clientId;
+        this.startHeartbeat(ws);
         useHub.setState({ status: 'connected', error: undefined, pcName: msg.name });
         void this.refreshVolume();
         return;
@@ -210,6 +243,7 @@ export class HubClient {
       clearTimeout(helloTimer);
       if (this.ws !== ws) return;
       this.ws = undefined;
+      clearInterval(this.beatTimer);
       this.failAll('Bağlantı koptu');
       if (ev.code === 4029) {
         this.running = false;

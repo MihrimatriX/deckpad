@@ -357,6 +357,7 @@ export function SettingsSheet({ visible, onClose }: { visible: boolean; onClose:
   const addProfile = useDeck((d) => d.addProfile);
   const duplicateProfile = useDeck((d) => d.duplicateProfile);
   const deleteProfile = useDeck((d) => d.deleteProfile);
+  const renameProfile = useDeck((d) => d.renameProfile);
   const replaceProfile = useDeck((d) => d.replaceProfile);
   const mutate = useDeck((d) => d.mutate);
   const setPage = useDeck((d) => d.setPage);
@@ -364,6 +365,22 @@ export function SettingsSheet({ visible, onClose }: { visible: boolean; onClose:
   const scenes = useObs((o) => o.scenes);
   const inputs = useObs((o) => o.inputs);
   const muted = useObs((o) => o.muted);
+  // Adı düzenlenen profil (satırı yazı alanına döner).
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+
+  useEffect(() => {
+    if (!visible) setRenaming(null);
+  }, [visible]);
+
+  const saveName = () => {
+    if (!renaming) return;
+    if (!renaming.name.trim()) {
+      toast('Profil adı boş olamaz', 'error');
+      return;
+    }
+    renameProfile(renaming.id, renaming.name);
+    setRenaming(null);
+  };
 
   const exportProfile = async () => {
     await Clipboard.setStringAsync(JSON.stringify(useDeck.getState().profile, null, 2));
@@ -434,6 +451,28 @@ export function SettingsSheet({ visible, onClose }: { visible: boolean; onClose:
       <View style={{ gap: 8 }}>
         {profiles.map((pr) => {
           const active = pr.id === activeProfileId;
+          if (renaming && renaming.id === pr.id)
+            return (
+              <View key={pr.id} style={[styles.statusRow, { borderColor: navy.accent }]}>
+                <View style={{ flex: 1 }}>
+                  <Field
+                    value={renaming.name}
+                    onChangeText={(name) => setRenaming({ id: pr.id!, name })}
+                    onSubmitEditing={saveName}
+                    returnKeyType="done"
+                    maxLength={40}
+                    autoFocus
+                    accessibilityLabel="Profil adı"
+                  />
+                </View>
+                <Pressable onPress={saveName} hitSlop={8} accessibilityLabel="Adı kaydet">
+                  <Ionicons name="checkmark" size={22} color={navy.accent} />
+                </Pressable>
+                <Pressable onPress={() => setRenaming(null)} hitSlop={8} accessibilityLabel="Vazgeç">
+                  <Ionicons name="close" size={22} color={navy.textMuted} />
+                </Pressable>
+              </View>
+            );
           return (
             <View key={pr.id} style={[styles.statusRow, active && { borderColor: navy.accent }]}>
               <Pressable
@@ -447,6 +486,9 @@ export function SettingsSheet({ visible, onClose }: { visible: boolean; onClose:
                 <Ionicons name={active ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={active ? navy.accent : navy.textMuted} />
                 <Text style={styles.statusText} numberOfLines={1}>{pr.name}</Text>
                 <Text style={styles.profMeta}>{pr.pages.length} sayfa</Text>
+              </Pressable>
+              <Pressable onPress={() => setRenaming({ id: pr.id!, name: pr.name })} hitSlop={8} accessibilityLabel="Profilin adını değiştir">
+                <Ionicons name="pencil-outline" size={18} color={navy.textMuted} />
               </Pressable>
               <Pressable onPress={() => duplicateProfile(pr.id!)} hitSlop={8} accessibilityLabel="Profili çoğalt">
                 <Ionicons name="copy-outline" size={18} color={navy.textMuted} />

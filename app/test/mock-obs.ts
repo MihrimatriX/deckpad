@@ -127,6 +127,8 @@ export class MockObs {
   recordStartedAt = Date.now();
   streamStartedAt = Date.now();
   private clients = new Set<WebSocket>();
+  /** true iken isteklere yanıt verilmez (uyuyan ya da ağdan düşen bilgisayar). Bağlanma yine tamamlanır. */
+  frozen = false;
   /** İstemcinin abone olduğu olay bitleri (Identify / Reidentify). */
   subs = new Map<WebSocket, number>();
 
@@ -144,6 +146,11 @@ export class MockObs {
   close() {
     for (const c of this.clients) c.terminate();
     return new Promise<void>((r) => this.wss.close(() => r()));
+  }
+
+  /** Bağlı istemcileri düşürür; sunucu açık kalır. */
+  drop() {
+    for (const c of this.clients) c.terminate();
   }
 
   private onConnection(ws: WebSocket) {
@@ -177,6 +184,7 @@ export class MockObs {
         return;
       }
       if (!identified) return ws.close(4007, 'Not identified');
+      if (this.frozen) return;
       if (msg.op === 3) {
         this.subs.set(ws, msg.d.eventSubscriptions ?? 0x7ff);
         ws.send(JSON.stringify({ op: 2, d: { negotiatedRpcVersion: 1 } }));

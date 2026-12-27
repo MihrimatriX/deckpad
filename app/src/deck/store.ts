@@ -25,6 +25,8 @@ interface DeckStore {
   pageId: string;
   editing: boolean;
   history: DeckProfile[];
+  /** Kullanıcının aktif profildeki her değişikliğinde artar; OBS ve bilgisayar kaynaklı değişikliklerde artmaz (eşitleme bunu izler). */
+  userEdits: number;
   load: () => Promise<void>;
   setPage: (id: string) => void;
   setEditing: (v: boolean) => void;
@@ -34,8 +36,11 @@ interface DeckStore {
   replaceProfile: (p: DeckProfile) => void;
   /** OBS kaynaklı değişiklik: aktif profile yazılır, geçmişe eklenmez, açık sayfa korunur. */
   applyRemote: (p: DeckProfile) => void;
-  /** Bilgisayardan gelen düzen: kendi profiline yazılır (yoksa eklenir) ve o profile geçilir. */
-  applyHubDeck: (p: DeckProfile, hasId: boolean) => void;
+  /**
+   * Bilgisayardan gelen düzen: kendi profiline yazılır (yoksa eklenir) ve o profile geçilir.
+   * Gönderilmemiş düzenlemesi olan (`unsynced`) profil ezilecekse kopyası kalır; kopyanın adını döndürür.
+   */
+  applyHubDeck: (p: DeckProfile, hasId: boolean, unsynced: readonly string[]) => string | undefined;
   /** OBS'te adı değişen sahne ya da kaynağı bütün profillerdeki tuşlarda izler. */
   renameObs: (from: string, to: string) => void;
   /** Kayıtlı başka bir profile geçer. */
@@ -78,6 +83,7 @@ export const useDeck = create<DeckStore>((set, get) => {
     pageId: initial.pages[0].id,
     editing: false,
     history: [],
+    userEdits: 0,
 
     load: async () => {
       try {
@@ -116,7 +122,7 @@ export const useDeck = create<DeckStore>((set, get) => {
       const fixed = { ...next, id: prev.id };
       const history = [...get().history, prev].slice(-MAX_HISTORY);
       const profiles = get().profiles.map((p) => (p.id === prev.id ? fixed : p));
-      syncActive(profiles, fixed.id!, { history });
+      syncActive(profiles, fixed.id!, { history, userEdits: get().userEdits + 1 });
     },
 
     undo: () => {
@@ -126,7 +132,7 @@ export const useDeck = create<DeckStore>((set, get) => {
       const id = get().activeProfileId;
       const fixed = { ...prev, id };
       const profiles = get().profiles.map((p) => (p.id === id ? fixed : p));
-      syncActive(profiles, id, { history: h.slice(0, -1) });
+      syncActive(profiles, id, { history: h.slice(0, -1), userEdits: get().userEdits + 1 });
     },
 
     applyRemote: (p) => {
@@ -136,10 +142,11 @@ export const useDeck = create<DeckStore>((set, get) => {
       syncActive(profiles, id);
     },
 
-    applyHubDeck: (p, hasId) => {
-      const r = mergeHubDeck(get().profiles, get().activeProfileId, p, hasId);
+    applyHubDeck: (p, hasId, unsynced) => {
+      const r = mergeHubDeck(get().profiles, get().activeProfileId, p, hasId, unsynced);
       // Başka profile geçildiyse geri alma geçmişi eski profile aittir.
       syncActive(r.profiles, r.activeId, r.activeId === get().activeProfileId ? undefined : { history: [] });
+      return r.kept;
     },
 
     renameObs: (from, to) => {
@@ -161,6 +168,7 @@ export const useDeck = create<DeckStore>((set, get) => {
         profile: valid,
         pageId: valid.pages[0].id,
         history,
+        userEdits: get().userEdits + 1,
       });
       persist(profiles, id);
     },
@@ -213,7 +221,10 @@ export const useDeck = create<DeckStore>((set, get) => {
       const trimmed = name.trim();
       if (!trimmed) return;
       const profiles = get().profiles.map((p) => (p.id === id ? { ...p, name: trimmed } : p));
-      syncActive(profiles, get().activeProfileId);
+      const activeId = get().activeProfileId;
+      // Geri alma düzeni geri getirir, adı değil: geçmiş de yeni adı taşır.
+      const extra = { userEdits: get().userEdits + 1, history: get().history.map((p) => ({ ...p, name: trimmed })) };
+      syncActive(profiles, activeId, id === activeId ? extra : undefined);
     },
 
     deleteProfile: (id) => {
