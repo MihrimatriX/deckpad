@@ -1,9 +1,12 @@
 # Aktif bağlam
 
-**Son güncelleme**: 2026-12-28
+**Son güncelleme**: 2026-12-29
 
 ## Şu an
 
+- **2026-12-29: sade indirme sayfası ve v1.1.1**. Kullanıcı: "tümünün minimal şekilde yapalım github pageslerini ai slop durmasınlar ve ilgili uygulamaya uygun olsunlar", "temiz olarak sıfırdan bir sürüm çık pacth olarak".
+  - `docs/index.html` baştan yazıldı: sayfanın kendisi bir tuş takımı (uygulamadaki renkler, Ionicons simgeleri, gösterge camı); üç kurulum adımı da tuş. Barlow `docs/yazi/` altında, dış yazı tipi çağrısı yok.
+  - v1.1.1'de uygulama kodu değişmedi; yalnız sürüm numarası arttı, dosyalar CI'da temiz derlenir. Gerçek telefonda ayrıca denenmedi.
 - **2026-12-27: eksik taraması ve dört düzeltme (K-028)**, PR #6 ile `main`'e birleşti (`b90c33e`). Kullanıcı: "testleri sen yapma bana söyle ben yaparım", sonra "dört hatayı da düzelt, testleri ben yaparım".
   - Düzeltilen: kopunca takılı kalan tuş/bağlanma, canlılık denetimi (OBS ve StudioHub), bağlantı yokken yapılan düzenlemenin ezilmesi, profil adını değiştirme.
   - `tsc` temiz, testler ve CI geçti. Kullanıcı 2026-12-28'de "denedim sorun yok" dedi; hangi denemeleri yaptığını tek tek yazmadı.

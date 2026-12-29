@@ -1,6 +1,6 @@
 # İlerleme
 
-**Son güncelleme**: 2026-12-28
+**Son güncelleme**: 2026-12-29
 
 ## Sürüm geçmişi
 
@@ -21,6 +21,7 @@
 | son hâl paketi (2026-12-27) | K-027: paketler ve güvenlik açıkları, Twitch sohbeti, ad değişikliğini izleyen tuşlar, silinen tuşun geri gelmemesi, cihazlar arası profil koruması, panelde çalışmayan silme onayı, pencere odaklama, CI'da gerçek Windows testi ve sürüm derlemesi. |
 | bağlantı ve eşitleme (2026-12-27) | K-028: kopunca takılı kalan tuş ve bağlanma, OBS ve StudioHub için canlılık denetimi, bağlantı yokken yapılan düzenlemenin korunması, profil adını değiştirme. Kullanıcı denedi, sorun bildirmedi. |
 | **v1.1.0 yayımı** (2026-12-28) | K-021…K-028 ilk kez Releases'ta: `StudioHub.exe`, `DeckPad.apk` (imza v1.0.0 ile aynı), Türkçe sürüm notu. |
+| v1.1.1 (2026-12-29) | Temiz derleme ve yeni indirme sayfası. Uygulama davranışı değişmedi. |
 
 ## Doğrulanan
 
