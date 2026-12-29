@@ -1,5 +1,6 @@
 # StudioHub.exe ve DeckPad.apk'yi derler.
 #   v* etiketi: ikisini taslak sürüme ekler; denedikten sonra GitHub'da "Publish" ile yayımlanır.
+#   Sürüm GitHub'ın sayfasında "pre-release" olarak açıldıysa ona ekler; denedikten sonra "latest" yapılır.
 #   Elle (Actions › Sürüm › Run workflow) ya da bu dosya değişen PR: yalnız derler, dosyalar çalıştırmanın altından iner.
 name: Sürüm
 
@@ -81,7 +82,18 @@ jobs:
         with:
           merge-multiple: true
       # Dosya adları sabit: indirme sayfası bunlara bağlanır.
-      - run: gh release create "$GITHUB_REF_NAME" StudioHub.exe DeckPad.apk --draft --generate-notes --title "$GITHUB_REF_NAME"
+      # Sürüm GitHub'ın sayfasında açıldıysa (telefondan da olur) dosyalar ona eklenir, durumu değişmez.
+      - run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" StudioHub.exe DeckPad.apk --clobber
+            if [ -z "$(gh release view "$TAG" --json body --jq .body)" ]; then
+              gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" --jq .body > notlar.md
+              gh release edit "$TAG" --notes-file notlar.md
+            fi
+          else
+            gh release create "$TAG" StudioHub.exe DeckPad.apk --draft --generate-notes --title "$TAG"
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
